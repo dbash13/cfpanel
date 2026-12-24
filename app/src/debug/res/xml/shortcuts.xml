@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_zones"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/tab_zones"
+        android:shortcutLongLabel="@string/tab_zones">
+        <intent
+            android:action="com.cfpanel.android.SHORTCUT_ZONES"
+            android:targetPackage="com.cfpanel.android.debug"
+            android:targetClass="com.cfpanel.android.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_security"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/tab_security"
+        android:shortcutLongLabel="@string/tab_security">
+        <intent
+            android:action="com.cfpanel.android.SHORTCUT_SECURITY"
+            android:targetPackage="com.cfpanel.android.debug"
+            android:targetClass="com.cfpanel.android.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_zerotrust"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/tab_zero_trust"
+        android:shortcutLongLabel="@string/tab_zero_trust">
+        <intent
+            android:action="com.cfpanel.android.SHORTCUT_ZEROTRUST"
+            android:targetPackage="com.cfpanel.android.debug"
+            android:targetClass="com.cfpanel.android.MainActivity" />
+    </shortcut>
+</shortcuts>

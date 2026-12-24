@@ -1,0 +1,17 @@
+CF Panel es una aplicación Android nativa, gratuita, open source y guiada por la comunidad (Kotlin + Jetpack Compose + Material 3 Expressive) para monitorizar y gestionar opcionalmente cuentas de Cloudflare, zonas, seguridad WAF/Firewall, Zero Trust y recursos de desarrollo desde Android 14+.
+
+Aviso: CF Panel es un proyecto comunitario independiente y no está afiliado, respaldado ni patrocinado por Cloudflare, Inc.
+
+Seguridad y privacidad por defecto:
+- Solo lectura por defecto con modo edición opcional y granular (DNS, Under Attack y caché, reglas WAF, Workers) con confirmación explícita.
+- TLS 1.3 estricto (sin degradación a TLS 1.2), habilitando intercambio de claves híbrido post-cuántico (X25519MLKEM768) con el borde de Cloudflare.
+- Tokens de API cifrados por perfil con Google Tink (AES256-GCM) respaldado por Android Keystore, bloqueo biométrico opcional con FLAG_SECURE y cero rastreadores ni Google Play Services.
+- Modo integrado de máscara de privacidad para capturas de pantalla.
+
+Funciones principales:
+- Bóveda multi-perfil con generador de URL de token de Cloudflare en un toque y avisos de caducidad.
+- Zonas y diagnóstico: Auditoría Security Posture (puntuación 0-100 y correcciones en un toque), comprobación DNS en vivo en 1.1.1.1 (incluyendo CNAME proxied/aplanados), Edge Inspector, detector de DNS Drift, salud de correo (MX/SPF/DMARC/DKIM), exportación BIND, gráficas HTTP/tráfico y ajustes rápidos.
+- Seguridad (WAF / Firewall): Eventos, Analítica con mapa mundial de puntos e insights automáticos, Orígenes, configuración Firewall, exportación de informe Posture en Markdown y bloqueo de IP en un toque.
+- Zero Trust: Túneles (conectores, rutas publicadas y CIDRs privados), Access (apps, políticas, logs y lanzador), Gateway, Usuarios y Dispositivos WARP.
+- Cuenta: vista agregada de todas las cuentas, Audit Logs, despliegues de Pages, Workers, R2 y explorador de claves KV.
+- Integraciones nativas Android: alertas con WorkManager (picos de ataque, salud de túneles, caducidad SSL y de tokens), Centro de Alertas local, acciones masivas en modo Incidente, Widget de escritorio y Quick Settings Tile.

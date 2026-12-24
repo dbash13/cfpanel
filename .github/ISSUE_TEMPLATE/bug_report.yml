@@ -1,0 +1,37 @@
+name: Bug Report
+description: Report a bug, crash, or Cloudflare API parsing issue
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please **never paste real Cloudflare API tokens, Authorization headers, or private credentials**.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly and concisely.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open screen '...'
+        2. Tap '...'
+        3. Observe error
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      placeholder: "e.g., Pixel 8, Android 15"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Additional context or redacted screenshots
+      description: Redact any real tokens, emails, or sensitive IPs before attaching.

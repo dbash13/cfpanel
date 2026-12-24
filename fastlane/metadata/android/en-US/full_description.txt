@@ -1,0 +1,17 @@
+CF Panel is a free, open-source, community-driven native Android app (Kotlin + Jetpack Compose + Material 3 Expressive) for monitoring and optionally managing Cloudflare accounts, zones, WAF/Firewall security, Zero Trust, and developer resources directly from Android 14+ devices.
+
+Disclaimer: CF Panel is an independent community project and is not affiliated with, endorsed by, or sponsored by Cloudflare, Inc.
+
+Security & Privacy by Design:
+- Read-only by default with granular opt-in Edit Mode (DNS, Under Attack & Cache, WAF Rules, Workers) and explicit confirmation dialogs.
+- Strict TLS 1.3 only (zero TLS 1.2 downgrade) enabling native Post-Quantum hybrid key exchange (X25519MLKEM768) with Cloudflare's edge.
+- API tokens encrypted per profile with Google Tink (AES256-GCM) backed by Android Keystore, optional biometric lock with FLAG_SECURE, and zero trackers or proprietary Google Play Services.
+- Built-in Privacy Screenshot Mask mode to safely hide domains, IPs, tunnels, and IDs.
+
+Key Features:
+- Multi-Profile Vault with one-tap Cloudflare API token URL builder and token expiration warnings.
+- Zones & Diagnostics: Security Posture Audit (0-100 score + 1-tap fixes), live 1.1.1.1 DoH DNS checker (including proxied/flattened CNAME resolution), live Cloudflare Edge Inspector, DNS Drift detector, Email Deliverability (MX/SPF/DMARC/DKIM), BIND zone export, HTTP status & traffic charts, and Quick Settings.
+- Security (WAF / Firewall): Events, Analytics with dotted world geo-map and automated insights, Origins, Firewall Config, Posture Markdown report export, and 1-tap IP blocking.
+- Zero Trust: Tunnels (connectors, ingress routes, private CIDRs), Access apps/policies/logs with App Launcher, Gateway analytics & rules, Users, and WARP Devices.
+- Account Insights: Multi-account aggregation, Audit Logs, Pages deployments, Workers, R2, and KV Keys Explorer.
+- Native Android Integrations: WorkManager alerts (attack spikes, tunnel health, SSL & token expiry), local Alert Center, bulk Incident Mode actions, Home Screen Widget, and Quick Settings Tile.

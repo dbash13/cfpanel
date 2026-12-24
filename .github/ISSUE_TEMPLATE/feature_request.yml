@@ -1,0 +1,30 @@
+name: Feature Request / Community Idea
+description: Suggest a new Cloudflare panel, diagnostic tool, or UX improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        CF Panel is a community-driven project. Ideas and pull requests are always welcome!
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature idea
+      description: What would you like to see added or improved?
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why is this useful on mobile?
+      description: Describe the real-world workflow or problem this solves.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Cloudflare API access type
+      options:
+        - label: Read-only monitoring / diagnostics
+        - label: Optional Edit Mode action (requires confirmation dialog)
+        - label: UI / UX / Localization / Android integration
