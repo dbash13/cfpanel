@@ -117,6 +117,27 @@ object CloudflareGraphQlQueries {
                     clientRequestHTTPMethodName
                     userAgent
                   }
+                }
+              }
+            }
+        """.trimIndent(),
+        variables = mapOf(
+            "zoneTag" to JsonPrimitive(zoneId),
+            "since" to JsonPrimitive(sinceIso),
+            "until" to JsonPrimitive(untilIso),
+            "limit" to JsonPrimitive(limit),
+        ),
+    )
+
+    fun firewallEventsGroupsQuery(
+        zoneId: String,
+        sinceIso: String,
+        untilIso: String,
+    ): GraphQlRequestDto = GraphQlRequestDto(
+        query = """
+            query FirewallEventGroups(${'$'}zoneTag: String!, ${'$'}since: Time!, ${'$'}until: Time!) {
+              viewer {
+                zones(filter: { zoneTag: ${'$'}zoneTag }) {
                   actionGroups: firewallEventsAdaptiveGroups(
                     limit: 25
                     orderBy: [count_DESC]
@@ -145,7 +166,6 @@ object CloudflareGraphQlQueries {
             "zoneTag" to JsonPrimitive(zoneId),
             "since" to JsonPrimitive(sinceIso),
             "until" to JsonPrimitive(untilIso),
-            "limit" to JsonPrimitive(limit),
         ),
     )
 

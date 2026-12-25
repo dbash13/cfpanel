@@ -145,9 +145,26 @@ class DefaultSecurityRepository @Inject constructor(
                         untilIso = until.toString(),
                         limit = perZoneLimit,
                     )
-                    zone to safeGraphQlCall {
+                    val eventsResult = safeGraphQlCall {
                         cloudflareApi.queryFirewallEvents(auth.bearerHeader, request)
                     }
+                    // firewallEventsAdaptiveGroups requires Pro+ plans; query best-effort only on non-Free zones
+                    val groupsResult = if (
+                        eventsResult is AppResult.Success &&
+                        !zone.planName.contains("free", ignoreCase = true)
+                    ) {
+                        val groupsReq = CloudflareGraphQlQueries.firewallEventsGroupsQuery(
+                            zoneId = zone.id,
+                            sinceIso = since.toString(),
+                            untilIso = until.toString(),
+                        )
+                        safeGraphQlCall {
+                            cloudflareApi.queryFirewallEvents(auth.bearerHeader, groupsReq)
+                        } as? AppResult.Success
+                    } else {
+                        null
+                    }
+                    Triple(zone, eventsResult, groupsResult)
                 }
             }.awaitAll()
         }
@@ -158,7 +175,7 @@ class DefaultSecurityRepository @Inject constructor(
         val aggregatedCountries = linkedMapOf<String, Long>()
         var anySuccess = false
 
-        for ((zone, result) in perZoneResults) {
+        for ((zone, result, groupsResult) in perZoneResults) {
             if (result is AppResult.Success) {
                 anySuccess = true
                 val zoneNode = result.data.viewer?.zones?.firstOrNull()
@@ -184,16 +201,33 @@ class DefaultSecurityRepository @Inject constructor(
                         ),
                     )
                 }
-                zoneNode?.actionGroups.orEmpty().forEach { group ->
-                    val actionKey = LogSanitizer.sanitize(group.dimensions?.action, 32).ifBlank { "unknown" }
-                    if (group.count > 0L) {
-                        aggregatedActions[actionKey] = (aggregatedActions[actionKey] ?: 0L) + group.count
+                val groupsNode = groupsResult?.data?.viewer?.zones?.firstOrNull()
+                val zoneActionGroups = groupsNode?.actionGroups.orEmpty()
+                if (zoneActionGroups.isNotEmpty()) {
+                    zoneActionGroups.forEach { group ->
+                        val actionKey = LogSanitizer.sanitize(group.dimensions?.action, 32).ifBlank { "unknown" }
+                        if (group.count > 0L) {
+                            aggregatedActions[actionKey] = (aggregatedActions[actionKey] ?: 0L) + group.count
+                        }
+                    }
+                } else {
+                    nodes.forEach { node ->
+                        val actionKey = LogSanitizer.sanitize(node.action, 32).ifBlank { "unknown" }
+                        aggregatedActions[actionKey] = (aggregatedActions[actionKey] ?: 0L) + 1L
                     }
                 }
-                zoneNode?.countryGroups.orEmpty().forEach { group ->
-                    val countryKey = LogSanitizer.sanitize(group.dimensions?.clientCountryName, 16).ifBlank { "--" }
-                    if (group.count > 0L) {
-                        aggregatedCountries[countryKey] = (aggregatedCountries[countryKey] ?: 0L) + group.count
+                val zoneCountryGroups = groupsNode?.countryGroups.orEmpty()
+                if (zoneCountryGroups.isNotEmpty()) {
+                    zoneCountryGroups.forEach { group ->
+                        val countryKey = LogSanitizer.sanitize(group.dimensions?.clientCountryName, 16).ifBlank { "--" }
+                        if (group.count > 0L) {
+                            aggregatedCountries[countryKey] = (aggregatedCountries[countryKey] ?: 0L) + group.count
+                        }
+                    }
+                } else {
+                    nodes.forEach { node ->
+                        val countryKey = LogSanitizer.sanitize(node.clientCountryName, 16).ifBlank { "--" }
+                        aggregatedCountries[countryKey] = (aggregatedCountries[countryKey] ?: 0L) + 1L
                     }
                 }
             }
