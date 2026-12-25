@@ -506,4 +506,5 @@
     <string name="profiles_backup_import_ok">Preferences restored successfully.</string>
     <string name="profiles_backup_import_error">Invalid backup JSON.</string>
     <string name="profiles_backup_google_synced">Synced to Google Backup prefs &amp; ready to share.</string>
+    <string name="security_free_plan_retention_note">Note: Cloudflare Free plans retain firewall events for 24h; Pro and higher plans retain longer windows.</string>
 </resources>

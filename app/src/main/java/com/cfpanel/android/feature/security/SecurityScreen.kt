@@ -196,6 +196,26 @@ fun SecurityScreen(
             CachedSnapshotBadge()
         }
 
+        val hasFreePlanZone = remember(uiState.zones, uiState.selectedZoneId) {
+            val scoped = if (uiState.selectedZoneId != null) {
+                uiState.zones.filter { it.id == uiState.selectedZoneId }
+            } else {
+                uiState.zones
+            }
+            scoped.isEmpty() || scoped.any { it.planName.contains("free", ignoreCase = true) }
+        }
+        if (
+            uiState.timeRange == TimeRangeWindow.SEVEN_DAYS &&
+            hasFreePlanZone &&
+            uiState.selectedTab in setOf(SecurityTab.EVENTS, SecurityTab.ANALYTICS, SecurityTab.ORIGINS)
+        ) {
+            Text(
+                text = stringResource(R.string.security_free_plan_retention_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         uiState.errorMessage?.let { error ->
             ErrorBanner(
                 message = error.asString(),
