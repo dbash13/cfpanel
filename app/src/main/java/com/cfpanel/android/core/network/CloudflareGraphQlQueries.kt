@@ -117,6 +117,26 @@ object CloudflareGraphQlQueries {
                     clientRequestHTTPMethodName
                     userAgent
                   }
+                  actionGroups: firewallEventsAdaptiveGroups(
+                    limit: 25
+                    orderBy: [count_DESC]
+                    filter: { datetime_geq: ${'$'}since, datetime_leq: ${'$'}until }
+                  ) {
+                    count
+                    dimensions {
+                      action
+                    }
+                  }
+                  countryGroups: firewallEventsAdaptiveGroups(
+                    limit: 30
+                    orderBy: [count_DESC]
+                    filter: { datetime_geq: ${'$'}since, datetime_leq: ${'$'}until }
+                  ) {
+                    count
+                    dimensions {
+                      clientCountryName
+                    }
+                  }
                 }
               }
             }

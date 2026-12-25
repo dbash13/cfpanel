@@ -61,6 +61,13 @@ interface SecurityRepository {
 }
 
 @Serializable
+private data class CachedFirewallSnapshot(
+    val events: List<CachedFirewallEvent> = emptyList(),
+    val aggregatedActionCounts: Map<String, Long> = emptyMap(),
+    val aggregatedCountryCounts: Map<String, Long> = emptyMap(),
+)
+
+@Serializable
 private data class CachedFirewallEvent(
     val rayId: String,
     val datetime: String,
@@ -120,13 +127,14 @@ class DefaultSecurityRepository @Inject constructor(
         val cached = cacheSnapshotDao.get(auth.profileId, cacheKey)
         val now = System.currentTimeMillis()
         if (!forceRefresh && cached != null && (now - cached.savedAtEpochMs) < WAF_TTL_MS) {
-            decodeCachedSummary(cached.payloadJson, isFromCache = true)?.let {
+            decodeCachedSummary(cached.payloadJson, timeRange = timeRange, isFromCache = true)?.let {
                 return AppResult.Success(it)
             }
         }
 
         val until = Instant.now().truncatedTo(ChronoUnit.SECONDS)
         val since = until.minus(timeRange.hours, ChronoUnit.HOURS)
+        val perZoneLimit = resolveEventLimit(timeRange, singleZone = targetZones.size == 1)
 
         val perZoneResults = coroutineScope {
             targetZones.map { zone ->
@@ -135,7 +143,7 @@ class DefaultSecurityRepository @Inject constructor(
                         zoneId = zone.id,
                         sinceIso = since.toString(),
                         untilIso = until.toString(),
-                        limit = if (targetZones.size == 1) 100 else 30,
+                        limit = perZoneLimit,
                     )
                     zone to safeGraphQlCall {
                         cloudflareApi.queryFirewallEvents(auth.bearerHeader, request)
@@ -146,12 +154,15 @@ class DefaultSecurityRepository @Inject constructor(
 
         val firstError = perZoneResults.map { it.second }.filterIsInstance<AppResult.Error>().firstOrNull()
         val collected = mutableListOf<FirewallEvent>()
+        val aggregatedActions = linkedMapOf<String, Long>()
+        val aggregatedCountries = linkedMapOf<String, Long>()
         var anySuccess = false
 
         for ((zone, result) in perZoneResults) {
             if (result is AppResult.Success) {
                 anySuccess = true
-                val nodes = result.data.viewer?.zones?.firstOrNull()?.firewallEventsAdaptive.orEmpty()
+                val zoneNode = result.data.viewer?.zones?.firstOrNull()
+                val nodes = zoneNode?.firewallEventsAdaptive.orEmpty()
                 nodes.forEach { node ->
                     collected.add(
                         FirewallEvent(
@@ -173,12 +184,24 @@ class DefaultSecurityRepository @Inject constructor(
                         ),
                     )
                 }
+                zoneNode?.actionGroups.orEmpty().forEach { group ->
+                    val actionKey = LogSanitizer.sanitize(group.dimensions?.action, 32).ifBlank { "unknown" }
+                    if (group.count > 0L) {
+                        aggregatedActions[actionKey] = (aggregatedActions[actionKey] ?: 0L) + group.count
+                    }
+                }
+                zoneNode?.countryGroups.orEmpty().forEach { group ->
+                    val countryKey = LogSanitizer.sanitize(group.dimensions?.clientCountryName, 16).ifBlank { "--" }
+                    if (group.count > 0L) {
+                        aggregatedCountries[countryKey] = (aggregatedCountries[countryKey] ?: 0L) + group.count
+                    }
+                }
             }
         }
 
         if (!anySuccess && firstError != null) {
             if (firstError.error == AppError.NetworkUnavailable && cached != null) {
-                decodeCachedSummary(cached.payloadJson, isFromCache = true)?.let {
+                decodeCachedSummary(cached.payloadJson, timeRange = timeRange, isFromCache = true)?.let {
                     return AppResult.Success(it)
                 }
             }
@@ -205,16 +228,29 @@ class DefaultSecurityRepository @Inject constructor(
                 zoneName = it.zoneName,
             )
         }
+        val snapshot = CachedFirewallSnapshot(
+            events = cachedRecords,
+            aggregatedActionCounts = aggregatedActions,
+            aggregatedCountryCounts = aggregatedCountries,
+        )
         cacheSnapshotDao.upsert(
             CacheSnapshotEntity(
                 profileId = auth.profileId,
                 cacheKey = cacheKey,
-                payloadJson = json.encodeToString(cachedRecords),
+                payloadJson = json.encodeToString(snapshot),
                 savedAtEpochMs = now,
             ),
         )
 
-        return AppResult.Success(buildSummary(sortedEvents, isFromCache = false))
+        return AppResult.Success(
+            buildSummary(
+                events = sortedEvents,
+                timeRange = timeRange,
+                isFromCache = false,
+                aggregatedActionCounts = aggregatedActions,
+                aggregatedCountryCounts = aggregatedCountries,
+            ),
+        )
     }
 
     override suspend fun getZoneFirewallConfig(zone: CloudflareZone): AppResult<FirewallConfigOverview> {
@@ -383,8 +419,21 @@ class DefaultSecurityRepository @Inject constructor(
         }
     }
 
-    private fun decodeCachedSummary(raw: String, isFromCache: Boolean): FirewallSummary? = runCatching {
-        val events = json.decodeFromString<List<CachedFirewallEvent>>(raw).map {
+    private fun resolveEventLimit(timeRange: TimeRangeWindow, singleZone: Boolean): Int = when (timeRange) {
+        TimeRangeWindow.ONE_HOUR -> if (singleZone) 150 else 60
+        TimeRangeWindow.SIX_HOURS -> if (singleZone) 250 else 90
+        TimeRangeWindow.TWENTY_FOUR_HOURS -> if (singleZone) 400 else 150
+        TimeRangeWindow.SEVEN_DAYS -> if (singleZone) 800 else 250
+    }
+
+    private fun decodeCachedSummary(
+        raw: String,
+        timeRange: TimeRangeWindow,
+        isFromCache: Boolean,
+    ): FirewallSummary? = runCatching {
+        val snapshot = runCatching { json.decodeFromString<CachedFirewallSnapshot>(raw) }.getOrNull()
+            ?: CachedFirewallSnapshot(events = json.decodeFromString<List<CachedFirewallEvent>>(raw))
+        val events = snapshot.events.map {
             FirewallEvent(
                 rayId = it.rayId,
                 datetime = it.datetime,
@@ -403,22 +452,52 @@ class DefaultSecurityRepository @Inject constructor(
                 zoneName = it.zoneName,
             )
         }
-        buildSummary(events, isFromCache)
+        buildSummary(
+            events = events,
+            timeRange = timeRange,
+            isFromCache = isFromCache,
+            aggregatedActionCounts = snapshot.aggregatedActionCounts,
+            aggregatedCountryCounts = snapshot.aggregatedCountryCounts,
+        )
     }.getOrNull()
 
-    private fun buildSummary(events: List<FirewallEvent>, isFromCache: Boolean): FirewallSummary {
-        val actionCounts = events.groupingBy { it.action }.eachCount().mapValues { it.value.toLong() }
-        val topCountries = events
-            .groupingBy { it.clientCountryName }
-            .eachCount()
-            .entries
-            .sortedByDescending { it.value }
-            .take(5)
-            .map { it.key to it.value.toLong() }
+    private fun buildSummary(
+        events: List<FirewallEvent>,
+        timeRange: TimeRangeWindow,
+        isFromCache: Boolean,
+        aggregatedActionCounts: Map<String, Long> = emptyMap(),
+        aggregatedCountryCounts: Map<String, Long> = emptyMap(),
+    ): FirewallSummary {
+        val actionCounts = if (aggregatedActionCounts.isNotEmpty()) {
+            aggregatedActionCounts
+        } else {
+            events.groupingBy { it.action }.eachCount().mapValues { it.value.toLong() }
+        }
+        val topCountries = if (aggregatedCountryCounts.isNotEmpty()) {
+            aggregatedCountryCounts
+                .entries
+                .sortedByDescending { it.value }
+                .take(15)
+                .map { it.key to it.value }
+        } else {
+            events
+                .groupingBy { it.clientCountryName }
+                .eachCount()
+                .entries
+                .sortedByDescending { it.value }
+                .take(15)
+                .map { it.key to it.value.toLong() }
+        }
 
         val buckets = events
             .groupingBy { event ->
-                if (event.datetime.length >= 13) event.datetime.substring(11, 13) + "h" else "now"
+                if (timeRange == TimeRangeWindow.SEVEN_DAYS && event.datetime.length >= 10) {
+                    event.datetime.substring(5, 10)
+                } else if (event.datetime.length >= 13) {
+                    event.datetime.substring(11, 13) + "h"
+                } else {
+                    "now"
+                }
             }
             .eachCount()
             .entries
@@ -505,10 +584,30 @@ class DefaultSecurityRepository @Inject constructor(
         val spikeMultiplier = if (hourlyAverage > 0.0) lastHourCount.toDouble() / hourlyAverage else 0.0
         val isSpikeDetected = lastHourCount >= 10L && spikeMultiplier >= 2.0
 
+        val totalCount = if (aggregatedActionCounts.isNotEmpty()) {
+            aggregatedActionCounts.values.sum()
+        } else {
+            events.size.toLong()
+        }
+        val aggregatedNeutralized = if (aggregatedActionCounts.isNotEmpty()) {
+            aggregatedActionCounts.entries
+                .filter { (action, _) ->
+                    action.equals("block", ignoreCase = true) || action.contains("challenge", ignoreCase = true)
+                }
+                .sumOf { it.value }
+        } else {
+            mitigatedEvents.size.toLong()
+        }
+        val uniqueCountriesCount = if (aggregatedCountryCounts.isNotEmpty()) {
+            aggregatedCountryCounts.keys.count { it.isNotBlank() && it != "--" }
+        } else {
+            mitigatedEvents.mapNotNull { it.clientCountryName.takeIf { c -> c.isNotBlank() && c != "--" } }.distinct().size
+        }
+
         val highlights = WafProtectionHighlights(
-            neutralizedCount = mitigatedEvents.size.toLong(),
+            neutralizedCount = aggregatedNeutralized,
             uniqueBlockedIps = mitigatedEvents.mapNotNull { it.clientIp.takeIf { ip -> ip.isNotBlank() } }.distinct().size,
-            uniqueCountries = mitigatedEvents.mapNotNull { it.clientCountryName.takeIf { c -> c.isNotBlank() && c != "--" } }.distinct().size,
+            uniqueCountries = uniqueCountriesCount,
             managedWafCount = mitigatedEvents.count { it.source.contains("managed", ignoreCase = true) }.toLong(),
             customWafCount = mitigatedEvents.count { it.source.contains("custom", ignoreCase = true) || it.source.contains("firewall", ignoreCase = true) && !it.source.contains("managed", ignoreCase = true) }.toLong(),
             botMitigationCount = mitigatedEvents.count { it.source.contains("bot", ignoreCase = true) || it.source.contains("bic", ignoreCase = true) }.toLong(),
@@ -522,7 +621,7 @@ class DefaultSecurityRepository @Inject constructor(
         return FirewallSummary(
             events = events,
             buckets = buckets,
-            totalCount = events.size.toLong(),
+            totalCount = totalCount,
             topCountries = topCountries,
             actionCounts = actionCounts,
             topBlockedIps = topBlockedIps,
@@ -535,7 +634,7 @@ class DefaultSecurityRepository @Inject constructor(
     }
 
     companion object {
-        private const val MAX_GLOBAL_ZONES = 5
+        private const val MAX_GLOBAL_ZONES = 10
         private const val WAF_TTL_MS = 2L * 60L * 1000L
     }
 }

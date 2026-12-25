@@ -81,6 +81,30 @@ data class FirewallViewerDto(
 @Serializable
 data class FirewallZoneNodeDto(
     val firewallEventsAdaptive: List<FirewallEventNodeDto> = emptyList(),
+    val actionGroups: List<FirewallActionGroupDto> = emptyList(),
+    val countryGroups: List<FirewallCountryGroupDto> = emptyList(),
+)
+
+@Serializable
+data class FirewallActionGroupDto(
+    val count: Long = 0L,
+    val dimensions: FirewallActionDimensionDto? = null,
+)
+
+@Serializable
+data class FirewallActionDimensionDto(
+    val action: String = "",
+)
+
+@Serializable
+data class FirewallCountryGroupDto(
+    val count: Long = 0L,
+    val dimensions: FirewallCountryDimensionDto? = null,
+)
+
+@Serializable
+data class FirewallCountryDimensionDto(
+    val clientCountryName: String = "",
 )
 
 @Serializable
