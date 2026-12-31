@@ -93,7 +93,14 @@ class MonitoringAlertWorker(
             return Result.success()
         }
 
-        val activeProfile = vault.activeProfile.first() ?: return Result.success()
+        val activeProfile = vault.activeProfile.first()
+        if (activeProfile == null) {
+            CfPanelWidgetSnapshotStore.clear(applicationContext)
+            CfPanelStatusWidgetProvider.updateAllWidgets(applicationContext)
+            NotificationManagerCompat.from(applicationContext).cancelAll()
+            MonitoringAlertScheduler.cancel(applicationContext)
+            return Result.success()
+        }
         var tunnelsHealthy = 0
         var tunnelsTotal = 0
         var zonesCount = 0
@@ -102,6 +109,7 @@ class MonitoringAlertWorker(
         if (healthAlertsOn || hasWidgets) {
             // 1. Check token expiration (<= 7 days) with Grafana-style state transitions
             if (healthAlertsOn) {
+                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                 val daysLeft = daysUntilIsoDate(activeProfile.expiresOn)
                 val tokenFiring = daysLeft != null && daysLeft <= 7L
                 val transition = AlertStateStore.evaluateTransition(
@@ -113,16 +121,19 @@ class MonitoringAlertWorker(
                 )
                 when (transition) {
                     AlertTransition.FIRING, AlertTransition.REPEAT_FIRING -> {
+                        if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                         val title = "[FIRING] " + applicationContext.getString(R.string.alert_token_expiry_title, activeProfile.name)
                         val body = if ((daysLeft ?: 0L) < 0L) {
                             applicationContext.getString(R.string.profiles_token_expired_warning)
                         } else {
                             applicationContext.getString(R.string.profiles_token_expiring_soon_warning, daysLeft ?: 0L)
                         }
-                        postNotification(NOTIFICATION_ID_TOKEN, title, body)
+                        postNotification(activeProfile.id, NOTIFICATION_ID_TOKEN, title, body)
                     }
                     AlertTransition.RESOLVED -> {
+                        if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                         postNotification(
+                            activeProfile.id,
                             NOTIFICATION_ID_TOKEN,
                             "[RESOLVED] " + applicationContext.getString(R.string.alert_token_expiry_title, activeProfile.name),
                             applicationContext.getString(R.string.alert_resolved_generic_body),
@@ -149,6 +160,7 @@ class MonitoringAlertWorker(
                     }
                     tunnelsHealthy = (tunnelsTotal - unhealthy.size).coerceAtLeast(0)
                     if (healthAlertsOn) {
+                        if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                         val transition = AlertStateStore.evaluateTransition(
                             context = applicationContext,
                             alertKey = "tunnel:${activeProfile.id}",
@@ -158,15 +170,19 @@ class MonitoringAlertWorker(
                         )
                         when (transition) {
                             AlertTransition.FIRING, AlertTransition.REPEAT_FIRING -> {
+                                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                                 val names = unhealthy.joinToString(", ") { "${it.name} (${it.status})" }
                                 postNotification(
+                                    activeProfile.id,
                                     NOTIFICATION_ID_TUNNEL,
                                     "[FIRING] " + applicationContext.getString(R.string.alert_tunnel_unhealthy_title, unhealthy.size),
                                     names,
                                 )
                             }
                             AlertTransition.RESOLVED -> {
+                                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                                 postNotification(
+                                    activeProfile.id,
                                     NOTIFICATION_ID_TUNNEL,
                                     "[RESOLVED] " + applicationContext.getString(R.string.alert_tunnel_resolved_title),
                                     applicationContext.getString(R.string.alert_resolved_generic_body),
@@ -196,6 +212,7 @@ class MonitoringAlertWorker(
                         }
                     }
                 }
+                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                 val transition = AlertStateStore.evaluateTransition(
                     context = applicationContext,
                     alertKey = "ssl:${activeProfile.id}",
@@ -205,14 +222,18 @@ class MonitoringAlertWorker(
                 )
                 when (transition) {
                     AlertTransition.FIRING, AlertTransition.REPEAT_FIRING -> {
+                        if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                         postNotification(
+                            activeProfile.id,
                             NOTIFICATION_ID_CERT,
                             "[FIRING] " + applicationContext.getString(R.string.alert_ssl_expiring_title, expiringDomains.size),
                             expiringDomains.joinToString(", "),
                         )
                     }
                     AlertTransition.RESOLVED -> {
+                        if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                         postNotification(
+                            activeProfile.id,
                             NOTIFICATION_ID_CERT,
                             "[RESOLVED] " + applicationContext.getString(R.string.alert_ssl_resolved_title),
                             applicationContext.getString(R.string.alert_resolved_generic_body),
@@ -245,6 +266,7 @@ class MonitoringAlertWorker(
                     val lastHourCount = highlights?.lastHourCount ?: wafRes.data.totalCount
                     wafMitigated1h = lastHourCount
                     if (attackAlertsOn) {
+                        if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                         val thresholdMet = lastHourCount >= attackConfig.thresholdPerHour.toLong()
                         val spikeOk = !attackConfig.spikeOnly || (highlights?.isSpikeDetected == true)
                         val transition = AlertStateStore.evaluateTransition(
@@ -256,16 +278,20 @@ class MonitoringAlertWorker(
                         )
                         when (transition) {
                             AlertTransition.FIRING, AlertTransition.REPEAT_FIRING -> {
+                                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                                 val topIp = wafRes.data.topBlockedIps.firstOrNull()?.label ?: "--"
                                 val topCountry = wafRes.data.topCountries.firstOrNull()?.first ?: "--"
                                 postNotification(
+                                    activeProfile.id,
                                     NOTIFICATION_ID_ATTACK,
                                     "[FIRING] " + applicationContext.getString(R.string.alert_attack_detected_title, lastHourCount),
                                     applicationContext.getString(R.string.alert_attack_detected_body, topIp, topCountry),
                                 )
                             }
                             AlertTransition.RESOLVED -> {
+                                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                                 postNotification(
+                                    activeProfile.id,
                                     NOTIFICATION_ID_ATTACK,
                                     "[RESOLVED] " + applicationContext.getString(R.string.alert_attack_resolved_title),
                                     applicationContext.getString(R.string.alert_resolved_generic_body),
@@ -277,6 +303,7 @@ class MonitoringAlertWorker(
 
                     // Evaluate custom & preset block-based alert rules (Grafana-style FIRING/RESOLVED)
                     customRules.forEachIndexed { idx, rule ->
+                        if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                         val matched = AlertRuleEvaluator.countMatchingEvents(
                             rule = rule,
                             events = wafRes.data.events,
@@ -293,7 +320,9 @@ class MonitoringAlertWorker(
                         val notifId = NOTIFICATION_ID_CUSTOM_BASE + (idx % 50)
                         when (transition) {
                             AlertTransition.FIRING, AlertTransition.REPEAT_FIRING -> {
+                                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                                 postNotification(
+                                    activeProfile.id,
                                     notifId,
                                     "[FIRING] ${rule.name} ($matched/h)",
                                     applicationContext.getString(
@@ -304,7 +333,9 @@ class MonitoringAlertWorker(
                                 )
                             }
                             AlertTransition.RESOLVED -> {
+                                if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
                                 postNotification(
+                                    activeProfile.id,
                                     notifId,
                                     "[RESOLVED] ${rule.name}",
                                     applicationContext.getString(R.string.alert_resolved_generic_body),
@@ -318,9 +349,11 @@ class MonitoringAlertWorker(
         }
 
         if (hasWidgets) {
+            if (!isProfileStillActive(vault, activeProfile.id)) return Result.success()
             CfPanelWidgetSnapshotStore.save(
                 applicationContext,
                 WidgetStatusSnapshot(
+                    profileId = activeProfile.id,
                     profileName = activeProfile.name,
                     zonesCount = zonesCount,
                     tunnelsHealthy = tunnelsHealthy,
@@ -335,7 +368,17 @@ class MonitoringAlertWorker(
         return Result.success()
     }
 
-    private fun postNotification(notificationId: Int, title: String, body: String) {
+    private suspend fun isProfileStillActive(
+        vault: ProfileVaultRepository,
+        expectedProfileId: String,
+    ): Boolean = vault.activeProfile.first()?.id == expectedProfileId
+
+    private fun postNotification(
+        profileId: String,
+        notificationId: Int,
+        title: String,
+        body: String,
+    ) {
         val category = when (notificationId) {
             NOTIFICATION_ID_TOKEN -> "TOKEN"
             NOTIFICATION_ID_TUNNEL -> "TUNNEL"
@@ -343,7 +386,7 @@ class MonitoringAlertWorker(
             NOTIFICATION_ID_CERT -> "SSL"
             else -> "ATTACK"
         }
-        AlertHistoryStore.append(applicationContext, category, title, body)
+        AlertHistoryStore.append(applicationContext, profileId, category, title, body)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(

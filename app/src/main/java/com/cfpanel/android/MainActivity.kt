@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,12 +53,17 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.cfpanel.android.core.designsystem.components.LocalPrivacyMaskEnabled
+import com.cfpanel.android.core.designsystem.components.maskAccountName
 import com.cfpanel.android.core.designsystem.theme.CfPanelTheme
 import com.cfpanel.android.core.model.AttackAlertConfig
 import com.cfpanel.android.core.model.CustomAlertRule
@@ -160,8 +166,23 @@ private fun CfPanelApp(
     }
 
     CfPanelTheme(darkTheme = isDarkTheme) {
-    var isUnlocked by rememberSaveable { mutableStateOf(false) }
-    var lockError by rememberSaveable { mutableStateOf<String?>(null) }
+    var isUnlocked by remember { mutableStateOf(false) }
+    var lockError by remember { mutableStateOf<String?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                val activity = context.findFragmentActivity()
+                if (activity == null || !activity.isChangingConfigurations) {
+                    isUnlocked = false
+                    lockError = null
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(sessionState.biometricLockEnabled) {
         val window = context.findFragmentActivity()?.window ?: return@LaunchedEffect
@@ -186,6 +207,7 @@ private fun CfPanelApp(
     if (requiresLock) {
         val promptTitle = stringResource(R.string.biometric_prompt_title)
         val promptSubtitle = stringResource(R.string.biometric_prompt_subtitle)
+        val biometricUnavailableMsg = stringResource(R.string.biometric_unavailable_error)
         val triggerPrompt = {
             val activity = context.findFragmentActivity()
             if (activity != null && BiometricLockManager.isAvailable(activity)) {
@@ -202,12 +224,17 @@ private fun CfPanelApp(
                     },
                 )
             } else {
-                isUnlocked = true
+                isUnlocked = false
+                lockError = biometricUnavailableMsg
             }
         }
 
-        LaunchedEffect(Unit) {
-            triggerPrompt()
+        LaunchedEffect(lifecycleOwner, requiresLock) {
+            if (requiresLock) {
+                lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    triggerPrompt()
+                }
+            }
         }
 
         BiometricLockScreen(
@@ -323,8 +350,21 @@ private fun MainDashboardShell(
     var showGlobalSearch by remember { mutableStateOf(false) }
     var showAlertCenter by remember { mutableStateOf(false) }
     val appContext = LocalContext.current
-    var alertEntries by remember { mutableStateOf(AlertHistoryStore.load(appContext)) }
+    val activeProfileId = sessionState.activeProfile?.id
+    var alertEntries by remember(activeProfileId) {
+        mutableStateOf(AlertHistoryStore.loadForProfile(appContext, activeProfileId))
+    }
+    var lastProfileId by remember { mutableStateOf(activeProfileId) }
     var showIncidentSheet by remember { mutableStateOf(openIncidentOnStart) }
+    LaunchedEffect(activeProfileId) {
+        alertEntries = AlertHistoryStore.loadForProfile(appContext, activeProfileId)
+        if (lastProfileId != activeProfileId) {
+            lastProfileId = activeProfileId
+            showAlertCenter = false
+            showGlobalSearch = false
+            showIncidentSheet = false
+        }
+    }
     LaunchedEffect(openIncidentOnStart) {
         if (openIncidentOnStart) {
             quickToolsViewModel.loadIncidentSnapshot()
@@ -333,6 +373,7 @@ private fun MainDashboardShell(
     val incidentState by quickToolsViewModel.incidentState.collectAsStateWithLifecycle()
     val searchState by quickToolsViewModel.searchState.collectAsStateWithLifecycle()
 
+    CompositionLocalProvider(LocalPrivacyMaskEnabled provides privacyMaskEnabled) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -341,7 +382,7 @@ private fun MainDashboardShell(
                         Text(stringResource(selectedTab.labelRes))
                         sessionState.activeProfile?.let { active ->
                             Text(
-                                text = active.name,
+                                text = maskAccountName(active.name, LocalPrivacyMaskEnabled.current),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -375,7 +416,7 @@ private fun MainDashboardShell(
                     }
                     IconButton(
                         onClick = {
-                            alertEntries = AlertHistoryStore.load(appContext)
+                            alertEntries = AlertHistoryStore.loadForProfile(appContext, activeProfileId)
                             showAlertCenter = true
                         },
                     ) {
@@ -420,7 +461,6 @@ private fun MainDashboardShell(
             }
         },
     ) { innerPadding ->
-        CompositionLocalProvider(LocalPrivacyMaskEnabled provides privacyMaskEnabled) {
         val cfStatus = sessionState.cloudflareStatus
         val showStatusBanner = cfStatus != null && cfStatus.hasActiveAlert && !sessionState.statusBannerDismissed
         Column(modifier = Modifier.padding(innerPadding)) {
@@ -504,7 +544,6 @@ private fun MainDashboardShell(
             )
         }
         }
-        }
     }
 
     if (showGlobalSearch) {
@@ -548,7 +587,7 @@ private fun MainDashboardShell(
                     }
                 },
                 onClearAll = {
-                    AlertHistoryStore.clear(appContext)
+                    AlertHistoryStore.clearForProfile(appContext, activeProfileId)
                     alertEntries = emptyList()
                 },
             )
@@ -567,5 +606,6 @@ private fun MainDashboardShell(
                 onBulkBlockIp = quickToolsViewModel::blockIpOnAllPinned,
             )
         }
+    }
     }
 }

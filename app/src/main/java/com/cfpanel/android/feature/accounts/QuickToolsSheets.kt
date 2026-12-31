@@ -37,9 +37,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.cfpanel.android.R
 import com.cfpanel.android.core.designsystem.components.CopyableDetailField
+import com.cfpanel.android.core.designsystem.components.LocalPrivacyMaskEnabled
 import com.cfpanel.android.core.designsystem.components.StatusPill
 import com.cfpanel.android.core.designsystem.components.asString
 import com.cfpanel.android.core.designsystem.components.formatCompactNumber
+import com.cfpanel.android.core.designsystem.components.maskDomain
+import com.cfpanel.android.core.designsystem.components.maskEmail
+import com.cfpanel.android.core.designsystem.components.maskIp
+import com.cfpanel.android.core.designsystem.components.maskResourceName
 import com.cfpanel.android.core.security.AlertHistoryEntry
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -57,6 +62,7 @@ fun IncidentSheetContent(
 ) {
     var confirmBulkAction by remember { mutableStateOf<String?>(null) }
     var bulkBlockIpInput by remember { mutableStateOf("") }
+    val masked = LocalPrivacyMaskEnabled.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -107,7 +113,10 @@ fun IncidentSheetContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(text = tunnel.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = maskResourceName("tunnel", tunnel.name, masked),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
                             StatusPill(
                                 text = tunnel.status,
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -133,7 +142,7 @@ fun IncidentSheetContent(
                 state.topAttackingIps1h.forEach { ip ->
                     CopyableDetailField(
                         label = "${ip.subtitle} (${ip.count})",
-                        value = ip.label,
+                        value = maskIp(ip.label, masked),
                     )
                 }
             }
@@ -150,7 +159,10 @@ fun IncidentSheetContent(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(text = zone.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = maskDomain(zone.name, masked),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -256,6 +268,7 @@ fun AlertHistorySheetContent(
     onClearAll: () -> Unit,
 ) {
     val formatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val masked = LocalPrivacyMaskEnabled.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -287,6 +300,16 @@ fun AlertHistorySheetContent(
             )
         } else {
             entries.forEach { entry ->
+                val displayTitle = if (masked) {
+                    stringResource(R.string.alert_history_masked_title, entry.category)
+                } else {
+                    entry.title
+                }
+                val displayBody = if (masked) {
+                    stringResource(R.string.alert_history_masked_body)
+                } else {
+                    entry.body
+                }
                 OutlinedCard(
                     onClick = { onSelectCategory(entry.category) },
                     modifier = Modifier.fillMaxWidth(),
@@ -301,7 +324,7 @@ fun AlertHistorySheetContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = entry.title,
+                                text = displayTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 modifier = Modifier.weight(1f),
                             )
@@ -312,7 +335,7 @@ fun AlertHistorySheetContent(
                             )
                         }
                         Text(
-                            text = entry.body,
+                            text = displayBody,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -335,6 +358,7 @@ fun GlobalSearchSheetContent(
     onQueryChange: (String) -> Unit,
     onSelectResult: (GlobalSearchResultItem) -> Unit,
 ) {
+    val masked = LocalPrivacyMaskEnabled.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -380,6 +404,21 @@ fun GlobalSearchSheetContent(
             )
         } else {
             state.matches.forEach { item ->
+                val (displayTitle, displaySubtitle) = when (item.category) {
+                    GlobalSearchCategory.ZONE -> maskDomain(item.title, masked) to item.subtitle
+                    GlobalSearchCategory.ATTACK_IP -> maskIp(item.title, masked) to item.subtitle
+                    GlobalSearchCategory.TUNNEL -> maskResourceName("tunnel", item.title, masked) to item.subtitle
+                    GlobalSearchCategory.ACCESS_APP -> maskResourceName("app", item.title, masked) to maskDomain(item.subtitle, masked)
+                    GlobalSearchCategory.USER -> maskResourceName("user", item.title, masked) to maskEmail(item.subtitle, masked)
+                    GlobalSearchCategory.DEVICE -> {
+                        val maskedSub = if (masked && " • " in item.subtitle) {
+                            "${item.subtitle.substringBefore(" • ")} • ${maskEmail(item.subtitle.substringAfter(" • "), true)}"
+                        } else {
+                            item.subtitle
+                        }
+                        maskResourceName("device", item.title, masked) to maskedSub
+                    }
+                }
                 OutlinedCard(
                     onClick = { onSelectResult(item) },
                     modifier = Modifier.fillMaxWidth(),
@@ -392,9 +431,9 @@ fun GlobalSearchSheetContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(text = displayTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                             Text(
-                                text = item.subtitle,
+                                text = displaySubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

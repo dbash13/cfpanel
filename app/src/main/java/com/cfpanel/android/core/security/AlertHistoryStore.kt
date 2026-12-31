@@ -9,6 +9,7 @@ import java.util.UUID
 @Serializable
 data class AlertHistoryEntry(
     val id: String = UUID.randomUUID().toString(),
+    val profileId: String = "",
     val category: String, // ATTACK, TUNNEL, SSL, TOKEN
     val title: String,
     val body: String,
@@ -21,27 +22,89 @@ object AlertHistoryStore {
     private const val MAX_ENTRIES = 50
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-    fun append(context: Context, category: String, title: String, body: String) {
-        val current = load(context).toMutableList()
-        current.add(0, AlertHistoryEntry(category = category, title = title, body = body))
-        val trimmed = current.take(MAX_ENTRIES)
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_ENTRIES, json.encodeToString(trimmed))
-            .apply()
+    @Synchronized
+    fun append(
+        context: Context,
+        profileId: String,
+        category: String,
+        title: String,
+        body: String,
+    ) {
+        if (profileId.isBlank()) return
+        val newEntry = AlertHistoryEntry(
+            profileId = profileId,
+            category = category,
+            title = title,
+            body = body,
+        )
+        val updated = appendEntryForProfile(loadAll(context), newEntry, MAX_ENTRIES)
+        saveAll(context, updated)
     }
 
-    fun load(context: Context): List<AlertHistoryEntry> {
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_ENTRIES, null)
-            ?: return emptyList()
-        return runCatching { json.decodeFromString<List<AlertHistoryEntry>>(raw) }.getOrDefault(emptyList())
+    @Synchronized
+    fun loadForProfile(context: Context, profileId: String?): List<AlertHistoryEntry> =
+        filterEntriesForProfile(loadAll(context), profileId)
+
+    @Synchronized
+    fun clearForProfile(context: Context, profileId: String?) {
+        val current = loadAll(context)
+        val remaining = if (profileId.isNullOrBlank()) {
+            current.filterNot { it.profileId.isBlank() }
+        } else {
+            removeEntriesForProfile(current, profileId)
+        }
+        saveAll(context, remaining)
     }
 
-    fun clear(context: Context) {
+    @Synchronized
+    fun clearAll(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(KEY_ENTRIES)
             .apply()
+    }
+
+    internal fun filterEntriesForProfile(
+        entries: List<AlertHistoryEntry>,
+        profileId: String?,
+    ): List<AlertHistoryEntry> {
+        if (profileId.isNullOrBlank()) return emptyList()
+        return entries.filter { it.profileId == profileId }
+    }
+
+    internal fun appendEntryForProfile(
+        entries: List<AlertHistoryEntry>,
+        newEntry: AlertHistoryEntry,
+        maxPerProfile: Int = MAX_ENTRIES,
+    ): List<AlertHistoryEntry> {
+        if (newEntry.profileId.isBlank()) return entries
+        val forProfile = (listOf(newEntry) + entries.filter { it.profileId == newEntry.profileId })
+            .take(maxPerProfile)
+        val otherProfiles = entries.filter { it.profileId != newEntry.profileId && it.profileId.isNotBlank() }
+        return forProfile + otherProfiles
+    }
+
+    internal fun removeEntriesForProfile(
+        entries: List<AlertHistoryEntry>,
+        profileId: String,
+    ): List<AlertHistoryEntry> =
+        entries.filterNot { it.profileId == profileId || it.profileId.isBlank() }
+
+    private fun loadAll(context: Context): List<AlertHistoryEntry> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ENTRIES, null)
+            ?: return emptyList()
+        return runCatching { json.decodeFromString<List<AlertHistoryEntry>>(raw) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun saveAll(context: Context, entries: List<AlertHistoryEntry>) {
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        if (entries.isEmpty()) {
+            editor.remove(KEY_ENTRIES)
+        } else {
+            editor.putString(KEY_ENTRIES, json.encodeToString(entries))
+        }
+        editor.apply()
     }
 }

@@ -15,12 +15,14 @@ import com.cfpanel.android.core.model.CustomAlertRule
 import com.cfpanel.android.core.model.EditCapabilities
 import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.model.UserProfile
+import com.cfpanel.android.core.security.ProfileSessionSideEffects
 import com.cfpanel.android.core.security.ProfileVaultRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,6 +60,7 @@ data class ProfilesSessionUiState(
 class ProfilesSessionViewModel @Inject constructor(
     private val profileVaultRepository: ProfileVaultRepository,
     private val profileCacheCleaner: ProfileCacheCleaner,
+    private val profileSessionSideEffects: ProfileSessionSideEffects,
     private val tokenVerificationRepository: TokenVerificationRepository,
     private val diagnosticsRepository: CloudflareDiagnosticsRepository,
 ) : ViewModel() {
@@ -140,6 +143,7 @@ class ProfilesSessionViewModel @Inject constructor(
     fun selectProfile(profileId: String) {
         viewModelScope.launch {
             profileVaultRepository.setActiveProfile(profileId)
+            profileSessionSideEffects.onProfileSelected(profileId)
         }
     }
 
@@ -150,6 +154,8 @@ class ProfilesSessionViewModel @Inject constructor(
             }
             profileVaultRepository.deleteProfile(profileId)
             profileCacheCleaner.clearAllForProfile(profileId)
+            val hasRemaining = profileVaultRepository.profiles.first().isNotEmpty()
+            profileSessionSideEffects.onProfileDeleted(profileId, hasRemaining)
         }
     }
 

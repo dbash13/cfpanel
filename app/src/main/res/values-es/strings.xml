@@ -128,6 +128,9 @@
     <string name="biometric_prompt_title">Desbloquear CF Panel</string>
     <string name="biometric_prompt_subtitle">Confirma tu identidad para acceder a tus perfiles de Cloudflare</string>
     <string name="biometric_unlock_button">Desbloquear</string>
+    <string name="biometric_unavailable_error">La autenticación biométrica o credencial del dispositivo no está disponible. Configura un bloqueo de pantalla en los ajustes de Android.</string>
+    <string name="alert_history_masked_title">Alerta oculta (%1$s)</string>
+    <string name="alert_history_masked_body">Detalles ocultos mientras el modo captura privada está activo.</string>
 
     <!-- Zones -->
     <string name="zones_search_placeholder">Buscar dominios...</string>

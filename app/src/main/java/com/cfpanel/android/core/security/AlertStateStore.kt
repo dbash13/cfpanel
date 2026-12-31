@@ -29,6 +29,7 @@ object AlertStateStore {
     private const val KEY_STATES_JSON = "states_json"
     private val json = Json { ignoreUnknownKeys = true }
 
+    @Synchronized
     fun evaluateTransition(
         context: Context,
         alertKey: String,
@@ -99,6 +100,29 @@ object AlertStateStore {
         }
     }
 
+    @Synchronized
+    fun clearForProfile(context: Context, profileId: String) {
+        if (profileId.isBlank()) return
+        val current = loadAll(context)
+        val remaining = removeProfileKeys(current, profileId)
+        if (remaining.isEmpty()) {
+            clearAll(context)
+        } else {
+            saveAll(context, remaining)
+        }
+    }
+
+    internal fun removeProfileKeys(
+        states: Map<String, AlertDeliveryState>,
+        profileId: String,
+    ): Map<String, AlertDeliveryState> {
+        if (profileId.isBlank()) return states
+        return states.filterKeys { key ->
+            !(key.endsWith(":$profileId") || key.contains(":$profileId:"))
+        }
+    }
+
+    @Synchronized
     fun clearAll(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
