@@ -13,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
 private val CfOrange = Color(0xFFF38020)
@@ -36,7 +37,8 @@ fun CfPanelTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colorScheme = remember(context, darkTheme, dynamicColor) {
+    val configuration = LocalConfiguration.current
+    val colorScheme = remember(context, configuration, darkTheme, dynamicColor) {
         when {
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 val nightMask = if (darkTheme) {
@@ -44,7 +46,7 @@ fun CfPanelTheme(
                 } else {
                     Configuration.UI_MODE_NIGHT_NO
                 }
-                val themedConfig = Configuration(context.resources.configuration).apply {
+                val themedConfig = Configuration(configuration).apply {
                     uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMask
                 }
                 val themedContext = context.createConfigurationContext(themedConfig)
