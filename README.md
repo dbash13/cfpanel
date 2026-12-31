@@ -34,7 +34,8 @@ Captured directly from Android using the built-in **Privacy Screenshot Mask** mo
 * **Security (WAF / Firewall):** Events, Origins (Top IPs, ASNs, Paths, Sources), and Firewall Config tabs; tappable KPI cards and WAF Protection Highlights with spike detection; sanitized event inspection with **1-tap IP blocking** (Edit Mode) and **shareable Markdown Incident Report export**.
 * **Zero Trust:** Tunnels (including connectors, remote ingress/published route properties, and private network CIDR routes), Access apps/policies/audit logs, Gateway DNS/HTTP analytics & rules, Users, and enrolled WARP Devices.
 * **Account Insights:** Audit Logs, Pages, Workers (with properties inspection and opt-in `Logpush` / `Observability` settings), R2 buckets, and KV namespaces.
-* **Native Android Integrations:** Global Search, Incident/Panic Sheet, Cloudflare Global Status Radar banner (`cloudflarestatus.com`), Android App Shortcuts, **WorkManager** periodic alerts (Tunnel health, token expiry, configurable WAF attack alerts), and a **Home Screen Status Widget**.
+* **Stateful Monitoring & Custom Alert Rules:** background **WorkManager** engine with Grafana-style **`FIRING` / `RESOLVED`** state transitions (fires once on incident, optional repeat interval, and recovery notifications) for Tunnel health, token expiry, and **Attack Spike Alerts** (custom hourly threshold + pinned-zones filter), plus a **draggable block-based Custom Alert Rules Builder** (`ALL`/`ANY` rules matching or excluding Action, Country, Path, Source, IP Prefix, and Zone, with 1-tap presets for Brute Force, AI/Bot Burst, Rate Limit/DDoS, Geo-Anomaly, Sensitive Path Probing, and API Abuse).
+* **Native Android Integrations:** Global Search, Incident/Panic Sheet, Cloudflare Global Status Radar banner (`cloudflarestatus.com`), Light / Dark / System theme selector, Android App Shortcuts, and a profile-isolated **Home Screen Status Widget**.
 
 ## Tech Stack
 
