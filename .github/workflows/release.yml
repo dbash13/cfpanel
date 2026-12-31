@@ -12,15 +12,86 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version_name: ${{ steps.version.outputs.version_name }}
+      commit: ${{ steps.verify_tag.outputs.commit }}
 
     steps:
+      - name: Validate and resolve release tag
+        id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag format: '$TAG'" >&2
+            exit 1
+          fi
+          VERSION_NAME="${TAG#v}"
+          {
+            printf 'tag=%s\n' "$TAG"
+            printf 'version_name=%s\n' "$VERSION_NAME"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Verify tag commit is an ancestor of main
+        id: verify_tag
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG_COMMIT=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}") || {
+            echo "Tag '$TAG' could not be resolved to a commit." >&2
+            exit 1
+          }
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
+            echo "Tag commit '$TAG_COMMIT' for '$TAG' is not an ancestor of origin/main." >&2
+            exit 1
+          fi
+          printf 'commit=%s\n' "$TAG_COMMIT" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout verified tag commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches prepared commit
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ needs.prepare.outputs.commit }}
+        run: |
+          set -euo pipefail
+          ACTUAL_COMMIT="$(git rev-parse HEAD)"
+          if [ "$ACTUAL_COMMIT" != "$EXPECTED_COMMIT" ]; then
+            echo "Checked-out commit '$ACTUAL_COMMIT' does not match expected '$EXPECTED_COMMIT'." >&2
+            exit 1
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -37,52 +108,81 @@ jobs:
       - name: Run Android Lint
         run: ./gradlew lintDebug --stacktrace
 
-      - name: Resolve release version
-        id: version
-        run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
-          VERSION_NAME="${TAG#v}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-
       - name: Restore release keystore (if configured)
+        shell: bash
         env:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           if [ -n "$ANDROID_RELEASE_KEYSTORE_BASE64" ]; then
             printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/cfpanel-release.keystore"
           fi
 
       - name: Assemble release APK
+        shell: bash
         env:
           CFPANEL_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/cfpanel-release.keystore
           CFPANEL_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
           CFPANEL_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           CFPANEL_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
         run: |
+          set -euo pipefail
           ./gradlew assembleRelease \
-            -PversionCode=${{ github.run_number }} \
-            -PversionName=${{ steps.version.outputs.version_name }} \
+            -PversionCode="$VERSION_CODE" \
+            -PversionName="$VERSION_NAME" \
             --stacktrace
 
       - name: Prepare release artifacts and SHA-256 checksum
+        shell: bash
+        env:
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
         run: |
+          set -euo pipefail
           mkdir -p release-assets
-          APK_FILE=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-          TARGET_NAME="cfpanel-${{ steps.version.outputs.version_name }}.apk"
+          APK_FILE=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "No release APK found." >&2
+            exit 1
+          fi
+          TARGET_NAME="cfpanel-${VERSION_NAME}.apk"
           cp "$APK_FILE" "release-assets/$TARGET_NAME"
           (cd release-assets && sha256sum "$TARGET_NAME" > "$TARGET_NAME.sha256")
           ls -la release-assets
 
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build]
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v7
+        with:
+          name: release-assets
+          path: release-assets
+
       - name: Publish GitHub Release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          TAG="${{ steps.version.outputs.tag }}"
+          set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
-          else
-            gh release create "$TAG" release-assets/* \
-              --title "CF Panel $TAG" \
-              --generate-notes
+            echo "Release $TAG already exists; refusing to overwrite." >&2
+            exit 1
           fi
+          gh release create "$TAG" release-assets/* \
+            --title "CF Panel $TAG" \
+            --generate-notes
