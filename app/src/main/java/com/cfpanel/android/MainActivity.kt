@@ -1,5 +1,6 @@
 package com.cfpanel.android
 
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -158,14 +160,15 @@ private fun CfPanelApp(
         ThemeMode.DARK -> true
     }
 
-    LaunchedEffect(isDarkTheme) {
+    CfPanelTheme(darkTheme = isDarkTheme) {
+    val backgroundArgb = MaterialTheme.colorScheme.background.toArgb()
+    LaunchedEffect(isDarkTheme, backgroundArgb) {
         val window = context.findFragmentActivity()?.window ?: return@LaunchedEffect
+        window.setBackgroundDrawable(ColorDrawable(backgroundArgb))
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = !isDarkTheme
         controller.isAppearanceLightNavigationBars = !isDarkTheme
     }
-
-    CfPanelTheme(darkTheme = isDarkTheme) {
     var isUnlocked by remember { mutableStateOf(false) }
     var lockError by remember { mutableStateOf<String?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
