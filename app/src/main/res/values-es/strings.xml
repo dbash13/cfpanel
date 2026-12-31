@@ -507,4 +507,12 @@
     <string name="profiles_backup_import_error">JSON de copia no válido.</string>
     <string name="profiles_backup_google_synced">Sincronizado con Google Backup y listo para compartir.</string>
     <string name="security_free_plan_retention_note">Nota: los planes Free de Cloudflare retienen eventos de firewall durante 24h; los planes Pro o superiores retienen ventanas más largas.</string>
+    <string name="profiles_appearance_section">Apariencia</string>
+    <string name="profiles_theme_title">Tema de la app</string>
+    <string name="profiles_theme_subtitle">Seguir el tema del sistema o forzar modo Claro / Oscuro.</string>
+    <string name="profiles_theme_system">Sistema</string>
+    <string name="profiles_theme_light">Claro</string>
+    <string name="profiles_theme_dark">Oscuro</string>
+    <string name="profiles_attack_custom_threshold_label">Umbral personalizado (/h)</string>
+    <string name="action_apply">Aplicar</string>
 </resources>

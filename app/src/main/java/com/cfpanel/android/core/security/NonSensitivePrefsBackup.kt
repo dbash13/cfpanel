@@ -3,6 +3,7 @@ package com.cfpanel.android.core.security
 import android.content.Context
 import com.cfpanel.android.core.model.AttackAlertConfig
 import com.cfpanel.android.core.model.EditCapabilities
+import com.cfpanel.android.core.model.ThemeMode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -21,7 +22,9 @@ data class NonSensitivePrefsBackupPayload(
     val editZoneSecurityAndCache: Boolean = true,
     val editWafRules: Boolean = true,
     val editWorkersSettings: Boolean = true,
+    val themeMode: String = ThemeMode.SYSTEM.name,
 ) {
+    fun toThemeMode(): ThemeMode = ThemeMode.fromStored(themeMode)
     fun toAttackAlertConfig(): AttackAlertConfig = AttackAlertConfig(
         enabled = attackAlertsEnabled,
         thresholdPerHour = attackAlertThreshold.coerceAtLeast(1),
@@ -57,6 +60,7 @@ object NonSensitivePrefsBackupStore {
         backgroundAlertsEnabled: Boolean,
         attackConfig: AttackAlertConfig,
         editCapabilities: EditCapabilities,
+        themeMode: ThemeMode = ThemeMode.SYSTEM,
     ): NonSensitivePrefsBackupPayload = NonSensitivePrefsBackupPayload(
         backgroundAlertsEnabled = backgroundAlertsEnabled,
         attackAlertsEnabled = attackConfig.enabled,
@@ -69,6 +73,7 @@ object NonSensitivePrefsBackupStore {
         editZoneSecurityAndCache = editCapabilities.zoneSecurityAndCache,
         editWafRules = editCapabilities.wafRules,
         editWorkersSettings = editCapabilities.workersSettings,
+        themeMode = themeMode.name,
     )
 
     fun mirrorToGoogleBackupPrefs(context: Context, payload: NonSensitivePrefsBackupPayload) {

@@ -12,6 +12,7 @@ import com.cfpanel.android.core.designsystem.components.toUiText
 import com.cfpanel.android.core.model.AppResult
 import com.cfpanel.android.core.model.AttackAlertConfig
 import com.cfpanel.android.core.model.EditCapabilities
+import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.model.UserProfile
 import com.cfpanel.android.core.security.ProfileVaultRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +43,7 @@ data class ProfilesSessionUiState(
     val attackAlertConfig: AttackAlertConfig = AttackAlertConfig(),
     val editModeEnabled: Boolean = false,
     val editCapabilities: EditCapabilities = EditCapabilities(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val tokenInspection: TokenInspectionUiState? = null,
     val cloudflareStatus: CloudflareGlobalStatus? = null,
     val statusBannerDismissed: Boolean = false,
@@ -80,6 +82,7 @@ class ProfilesSessionViewModel @Inject constructor(
         val alerts: Boolean,
         val attackConfig: AttackAlertConfig,
         val editCapabilities: EditCapabilities,
+        val themeMode: ThemeMode,
     )
 
     private val securityPrefs = combine(
@@ -87,8 +90,9 @@ class ProfilesSessionViewModel @Inject constructor(
         profileVaultRepository.backgroundAlertsEnabled,
         profileVaultRepository.attackAlertConfig,
         profileVaultRepository.editCapabilities,
-    ) { biometric, alerts, attackCfg, editCaps ->
-        SecurityPrefsSnapshot(biometric, alerts, attackCfg, editCaps)
+        profileVaultRepository.themeMode,
+    ) { biometric, alerts, attackCfg, editCaps, themeMode ->
+        SecurityPrefsSnapshot(biometric, alerts, attackCfg, editCaps, themeMode)
     }
 
     private val statusFlow = combine(_cloudflareStatus, _statusBannerDismissed) { status, dismissed ->
@@ -113,6 +117,7 @@ class ProfilesSessionViewModel @Inject constructor(
             attackAlertConfig = prefs.attackConfig,
             editModeEnabled = prefs.editCapabilities.masterEnabled,
             editCapabilities = prefs.editCapabilities,
+            themeMode = prefs.themeMode,
             tokenInspection = inspection,
             cloudflareStatus = cfStatus,
             statusBannerDismissed = dismissed,
@@ -181,11 +186,18 @@ class ProfilesSessionViewModel @Inject constructor(
         }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            profileVaultRepository.setThemeMode(mode)
+        }
+    }
+
     fun applyNonSensitiveBackup(payload: com.cfpanel.android.core.security.NonSensitivePrefsBackupPayload) {
         viewModelScope.launch {
             profileVaultRepository.setBackgroundAlertsEnabled(payload.backgroundAlertsEnabled)
             profileVaultRepository.updateAttackAlertConfig { payload.toAttackAlertConfig() }
             profileVaultRepository.updateEditCapabilities { payload.toEditCapabilities() }
+            profileVaultRepository.setThemeMode(payload.toThemeMode())
         }
     }
 

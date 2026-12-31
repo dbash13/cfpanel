@@ -10,6 +10,7 @@ import com.cfpanel.android.core.model.AppError
 import com.cfpanel.android.core.model.AppResult
 import com.cfpanel.android.core.model.AttackAlertConfig
 import com.cfpanel.android.core.model.EditCapabilities
+import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.model.TokenVerification
 import com.cfpanel.android.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,7 @@ interface ProfileVaultRepository {
     val attackAlertConfig: Flow<AttackAlertConfig>
     val editModeEnabled: Flow<Boolean>
     val editCapabilities: Flow<EditCapabilities>
+    val themeMode: Flow<ThemeMode>
 
     suspend fun saveProfile(
         name: String,
@@ -58,6 +60,7 @@ interface ProfileVaultRepository {
     suspend fun updateAttackAlertConfig(transform: (AttackAlertConfig) -> AttackAlertConfig)
     suspend fun setEditModeEnabled(enabled: Boolean)
     suspend fun updateEditCapabilities(transform: (EditCapabilities) -> EditCapabilities)
+    suspend fun setThemeMode(mode: ThemeMode)
 }
 
 @Serializable
@@ -128,6 +131,10 @@ class DataStoreProfileVaultRepository @Inject constructor(
 
     override val editModeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_EDIT_MODE_ENABLED] ?: false
+    }
+
+    override val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
+        ThemeMode.fromStored(prefs[KEY_THEME_MODE])
     }
 
     override val editCapabilities: Flow<EditCapabilities> = dataStore.data.map { prefs ->
@@ -318,6 +325,12 @@ class DataStoreProfileVaultRepository @Inject constructor(
         }
     }
 
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = mode.name
+        }
+    }
+
     private fun decodeProfiles(raw: String?): List<StoredProfileRecord> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
@@ -343,6 +356,7 @@ class DataStoreProfileVaultRepository @Inject constructor(
         private val KEY_EDIT_ZONE_SEC_CACHE = booleanPreferencesKey("edit_cap_zone_sec_cache")
         private val KEY_EDIT_WAF_RULES = booleanPreferencesKey("edit_cap_waf_rules")
         private val KEY_EDIT_WORKERS = booleanPreferencesKey("edit_cap_workers")
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         const val DEFAULT_ATTACK_THRESHOLD = 25
     }
 }

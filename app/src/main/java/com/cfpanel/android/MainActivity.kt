@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +61,7 @@ import com.cfpanel.android.core.designsystem.components.LocalPrivacyMaskEnabled
 import com.cfpanel.android.core.designsystem.theme.CfPanelTheme
 import com.cfpanel.android.core.model.AttackAlertConfig
 import com.cfpanel.android.core.model.EditCapabilities
+import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.security.AlertHistoryStore
 import com.cfpanel.android.core.security.BiometricLockManager
 import com.cfpanel.android.feature.accounts.AccountInsightsScreen
@@ -123,13 +126,11 @@ class MainActivity : FragmentActivity() {
         }
         val openIncidentOnStart = intent?.action == com.cfpanel.android.widget.CfPanelQuickTileService.ACTION_OPEN_INCIDENT
         setContent {
-            CfPanelTheme {
-                CfPanelApp(
-                    initialTab = initialTab,
-                    initialSecurityTab = initialSecurityTab,
-                    openIncidentOnStart = openIncidentOnStart,
-                )
-            }
+            CfPanelApp(
+                initialTab = initialTab,
+                initialSecurityTab = initialSecurityTab,
+                openIncidentOnStart = openIncidentOnStart,
+            )
         }
     }
 }
@@ -143,6 +144,21 @@ private fun CfPanelApp(
 ) {
     val sessionState by sessionViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val isDarkTheme = when (sessionState.themeMode) {
+        ThemeMode.SYSTEM -> systemDark
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    LaunchedEffect(isDarkTheme) {
+        val window = context.findFragmentActivity()?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !isDarkTheme
+        controller.isAppearanceLightNavigationBars = !isDarkTheme
+    }
+
+    CfPanelTheme(darkTheme = isDarkTheme) {
     var isUnlocked by rememberSaveable { mutableStateOf(false) }
     var lockError by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -159,7 +175,7 @@ private fun CfPanelApp(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        return
+        return@CfPanelTheme
     }
 
     val requiresLock = sessionState.biometricLockEnabled &&
@@ -197,7 +213,7 @@ private fun CfPanelApp(
             errorMessage = lockError,
             onUnlockClick = triggerPrompt,
         )
-        return
+        return@CfPanelTheme
     }
 
     val navController = rememberNavController()
@@ -254,6 +270,7 @@ private fun CfPanelApp(
                 onUpdateAttackAlertConfig = sessionViewModel::updateAttackAlertConfig,
                 onToggleEditMode = sessionViewModel::setEditModeEnabled,
                 onUpdateEditCapabilities = sessionViewModel::updateEditCapabilities,
+                onSelectThemeMode = sessionViewModel::setThemeMode,
                 onApplyBackupPayload = sessionViewModel::applyNonSensitiveBackup,
                 onOpenTokenDetails = sessionViewModel::openTokenDetails,
                 onCloseTokenDetails = sessionViewModel::closeTokenDetails,
@@ -264,6 +281,7 @@ private fun CfPanelApp(
                 },
             )
         }
+    }
     }
 }
 
@@ -283,6 +301,7 @@ private fun MainDashboardShell(
     onUpdateAttackAlertConfig: ((AttackAlertConfig) -> AttackAlertConfig) -> Unit,
     onToggleEditMode: (Boolean) -> Unit,
     onUpdateEditCapabilities: ((EditCapabilities) -> EditCapabilities) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onApplyBackupPayload: (com.cfpanel.android.core.security.NonSensitivePrefsBackupPayload) -> Unit,
     onOpenTokenDetails: (String) -> Unit,
     onCloseTokenDetails: () -> Unit,
@@ -465,6 +484,7 @@ private fun MainDashboardShell(
                 onUpdateAttackAlertConfig = onUpdateAttackAlertConfig,
                 onToggleEditMode = onToggleEditMode,
                 onUpdateEditCapabilities = onUpdateEditCapabilities,
+                onSelectThemeMode = onSelectThemeMode,
                 onApplyBackupPayload = onApplyBackupPayload,
                 onAddProfileClick = onAddProfileClick,
                 onOpenTokenDetails = onOpenTokenDetails,

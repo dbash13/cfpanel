@@ -507,4 +507,12 @@
     <string name="profiles_backup_import_error">Invalid backup JSON.</string>
     <string name="profiles_backup_google_synced">Synced to Google Backup prefs &amp; ready to share.</string>
     <string name="security_free_plan_retention_note">Note: Cloudflare Free plans retain firewall events for 24h; Pro and higher plans retain longer windows.</string>
+    <string name="profiles_appearance_section">Appearance</string>
+    <string name="profiles_theme_title">App theme</string>
+    <string name="profiles_theme_subtitle">Follow system theme or force Light / Dark mode.</string>
+    <string name="profiles_theme_system">System</string>
+    <string name="profiles_theme_light">Light</string>
+    <string name="profiles_theme_dark">Dark</string>
+    <string name="profiles_attack_custom_threshold_label">Custom threshold (/h)</string>
+    <string name="action_apply">Apply</string>
 </resources>
