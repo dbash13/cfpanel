@@ -62,4 +62,49 @@ class SecurityViewModelTest {
         val ruleQuery = baseState.copy(ruleOrSourceQuery = "sqli")
         assertEquals(listOf("r1"), ruleQuery.filteredEvents.map { it.rayId })
     }
+
+    @Test
+    fun `firewallEventItemKey generates unique keys for same ray datetime and zone across multiple rules`() {
+        val multiRuleEvents = listOf(
+            sampleEvents[0].copy(
+                rayId = "ray-shared",
+                datetime = "2026-12-31T12:00:00Z",
+                zoneId = "z1",
+                ruleId = "rule-1",
+                action = "skip",
+            ),
+            sampleEvents[0].copy(
+                rayId = "ray-shared",
+                datetime = "2026-12-31T12:00:00Z",
+                zoneId = "z1",
+                ruleId = "rule-2",
+                action = "managed_challenge",
+            ),
+            sampleEvents[0].copy(
+                rayId = "ray-shared",
+                datetime = "2026-12-31T12:00:00Z",
+                zoneId = "z1",
+                ruleId = "rule-2",
+                action = "block",
+            ),
+        )
+
+        val keys = multiRuleEvents.mapIndexed(::firewallEventItemKey)
+
+        assertEquals(3, keys.distinct().size)
+        assertEquals("0_ray-shared_2026-12-31T12:00:00Z_z1_rule-1_skip", keys[0])
+        assertEquals("1_ray-shared_2026-12-31T12:00:00Z_z1_rule-2_managed_challenge", keys[1])
+        assertEquals("2_ray-shared_2026-12-31T12:00:00Z_z1_rule-2_block", keys[2])
+
+        val state = SecurityUiState(
+            summary = FirewallSummary(
+                events = multiRuleEvents,
+                buckets = emptyList(),
+                totalCount = 3L,
+                topCountries = emptyList(),
+                actionCounts = emptyMap(),
+            ),
+        )
+        assertEquals(3, state.filteredEvents.size)
+    }
 }
