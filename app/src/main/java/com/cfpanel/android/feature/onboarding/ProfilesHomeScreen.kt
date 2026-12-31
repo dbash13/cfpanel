@@ -82,6 +82,7 @@ import com.cfpanel.android.core.designsystem.components.daysUntilIsoDate
 import com.cfpanel.android.core.designsystem.components.maskSecretId
 import com.cfpanel.android.core.designsystem.components.sharePlainText
 import com.cfpanel.android.core.model.AttackAlertConfig
+import com.cfpanel.android.core.model.CustomAlertRule
 import com.cfpanel.android.core.model.EditCapabilities
 import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.model.UserProfile
@@ -107,6 +108,9 @@ fun ProfilesHomeScreen(
     onToggleEditMode: (Boolean) -> Unit,
     onUpdateEditCapabilities: ((EditCapabilities) -> EditCapabilities) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onUpsertCustomAlertRule: (CustomAlertRule) -> Unit = {},
+    onToggleCustomAlertRule: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteCustomAlertRule: (String) -> Unit = {},
     onApplyBackupPayload: (NonSensitivePrefsBackupPayload) -> Unit = {},
     onAddProfileClick: () -> Unit,
     onOpenTokenDetails: (String) -> Unit,
@@ -413,9 +417,57 @@ fun ProfilesHomeScreen(
                                 )
                             }
                         }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FilterChip(
+                                selected = cfg.notifyOnResolved,
+                                onClick = {
+                                    onUpdateAttackAlertConfig { it.copy(notifyOnResolved = !it.notifyOnResolved) }
+                                },
+                                label = { Text(stringResource(R.string.alert_grafana_notify_resolved)) },
+                            )
+                            listOf(0, 60, 240, 1440).forEach { mins ->
+                                FilterChip(
+                                    selected = cfg.repeatIntervalMinutes == mins,
+                                    onClick = {
+                                        onUpdateAttackAlertConfig { it.copy(repeatIntervalMinutes = mins) }
+                                    },
+                                    label = {
+                                        Text(
+                                            if (mins == 0) {
+                                                stringResource(R.string.alert_grafana_once_label)
+                                            } else {
+                                                stringResource(R.string.alert_grafana_repeat_label, mins)
+                                            },
+                                        )
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        item {
+            CustomAlertRulesCard(
+                rules = uiState.customAlertRules,
+                onUpsertRule = { rule ->
+                    onUpsertCustomAlertRule(rule)
+                    if (rule.enabled) {
+                        MonitoringAlertScheduler.schedule(context, uiState.attackAlertConfig.intervalMinutes)
+                    }
+                },
+                onToggleRule = { id, enabled ->
+                    onToggleCustomAlertRule(id, enabled)
+                    if (enabled) {
+                        MonitoringAlertScheduler.schedule(context, uiState.attackAlertConfig.intervalMinutes)
+                    }
+                },
+                onDeleteRule = onDeleteCustomAlertRule,
+            )
         }
 
         item {
@@ -525,6 +577,7 @@ fun ProfilesHomeScreen(
                                     attackConfig = uiState.attackAlertConfig,
                                     editCapabilities = uiState.editCapabilities,
                                     themeMode = uiState.themeMode,
+                                    customAlertRules = uiState.customAlertRules,
                                 )
                                 NonSensitivePrefsBackupStore.mirrorToGoogleBackupPrefs(context, payload)
                                 sharePlainText(context, exportTitle, NonSensitivePrefsBackupStore.encodeJson(payload))

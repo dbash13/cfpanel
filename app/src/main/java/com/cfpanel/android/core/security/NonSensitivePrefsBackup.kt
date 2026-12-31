@@ -2,6 +2,7 @@ package com.cfpanel.android.core.security
 
 import android.content.Context
 import com.cfpanel.android.core.model.AttackAlertConfig
+import com.cfpanel.android.core.model.CustomAlertRule
 import com.cfpanel.android.core.model.EditCapabilities
 import com.cfpanel.android.core.model.ThemeMode
 import kotlinx.serialization.Serializable
@@ -17,12 +18,15 @@ data class NonSensitivePrefsBackupPayload(
     val attackAlertsPinnedOnly: Boolean = false,
     val attackAlertsSpikeOnly: Boolean = false,
     val attackAlertIntervalMinutes: Int = 30,
+    val attackAlertsNotifyResolved: Boolean = true,
+    val attackAlertsRepeatMinutes: Int = 0,
     val editModeEnabled: Boolean = false,
     val editDnsProxy: Boolean = true,
     val editZoneSecurityAndCache: Boolean = true,
     val editWafRules: Boolean = true,
     val editWorkersSettings: Boolean = true,
     val themeMode: String = ThemeMode.SYSTEM.name,
+    val customAlertRules: List<CustomAlertRule> = emptyList(),
 ) {
     fun toThemeMode(): ThemeMode = ThemeMode.fromStored(themeMode)
     fun toAttackAlertConfig(): AttackAlertConfig = AttackAlertConfig(
@@ -31,6 +35,8 @@ data class NonSensitivePrefsBackupPayload(
         pinnedZonesOnly = attackAlertsPinnedOnly,
         spikeOnly = attackAlertsSpikeOnly,
         intervalMinutes = attackAlertIntervalMinutes.coerceIn(15, 120),
+        notifyOnResolved = attackAlertsNotifyResolved,
+        repeatIntervalMinutes = attackAlertsRepeatMinutes.coerceIn(0, 1440),
     )
 
     fun toEditCapabilities(): EditCapabilities = EditCapabilities(
@@ -61,6 +67,7 @@ object NonSensitivePrefsBackupStore {
         attackConfig: AttackAlertConfig,
         editCapabilities: EditCapabilities,
         themeMode: ThemeMode = ThemeMode.SYSTEM,
+        customAlertRules: List<CustomAlertRule> = emptyList(),
     ): NonSensitivePrefsBackupPayload = NonSensitivePrefsBackupPayload(
         backgroundAlertsEnabled = backgroundAlertsEnabled,
         attackAlertsEnabled = attackConfig.enabled,
@@ -68,12 +75,15 @@ object NonSensitivePrefsBackupStore {
         attackAlertsPinnedOnly = attackConfig.pinnedZonesOnly,
         attackAlertsSpikeOnly = attackConfig.spikeOnly,
         attackAlertIntervalMinutes = attackConfig.intervalMinutes,
+        attackAlertsNotifyResolved = attackConfig.notifyOnResolved,
+        attackAlertsRepeatMinutes = attackConfig.repeatIntervalMinutes,
         editModeEnabled = editCapabilities.masterEnabled,
         editDnsProxy = editCapabilities.dnsProxy,
         editZoneSecurityAndCache = editCapabilities.zoneSecurityAndCache,
         editWafRules = editCapabilities.wafRules,
         editWorkersSettings = editCapabilities.workersSettings,
         themeMode = themeMode.name,
+        customAlertRules = customAlertRules,
     )
 
     fun mirrorToGoogleBackupPrefs(context: Context, payload: NonSensitivePrefsBackupPayload) {

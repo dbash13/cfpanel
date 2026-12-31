@@ -60,6 +60,7 @@ import androidx.navigation.toRoute
 import com.cfpanel.android.core.designsystem.components.LocalPrivacyMaskEnabled
 import com.cfpanel.android.core.designsystem.theme.CfPanelTheme
 import com.cfpanel.android.core.model.AttackAlertConfig
+import com.cfpanel.android.core.model.CustomAlertRule
 import com.cfpanel.android.core.model.EditCapabilities
 import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.security.AlertHistoryStore
@@ -271,6 +272,9 @@ private fun CfPanelApp(
                 onToggleEditMode = sessionViewModel::setEditModeEnabled,
                 onUpdateEditCapabilities = sessionViewModel::updateEditCapabilities,
                 onSelectThemeMode = sessionViewModel::setThemeMode,
+                onUpsertCustomAlertRule = sessionViewModel::upsertCustomAlertRule,
+                onToggleCustomAlertRule = sessionViewModel::toggleCustomAlertRule,
+                onDeleteCustomAlertRule = sessionViewModel::deleteCustomAlertRule,
                 onApplyBackupPayload = sessionViewModel::applyNonSensitiveBackup,
                 onOpenTokenDetails = sessionViewModel::openTokenDetails,
                 onCloseTokenDetails = sessionViewModel::closeTokenDetails,
@@ -302,6 +306,9 @@ private fun MainDashboardShell(
     onToggleEditMode: (Boolean) -> Unit,
     onUpdateEditCapabilities: ((EditCapabilities) -> EditCapabilities) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onUpsertCustomAlertRule: (CustomAlertRule) -> Unit,
+    onToggleCustomAlertRule: (String, Boolean) -> Unit,
+    onDeleteCustomAlertRule: (String) -> Unit,
     onApplyBackupPayload: (com.cfpanel.android.core.security.NonSensitivePrefsBackupPayload) -> Unit,
     onOpenTokenDetails: (String) -> Unit,
     onCloseTokenDetails: () -> Unit,
@@ -485,6 +492,9 @@ private fun MainDashboardShell(
                 onToggleEditMode = onToggleEditMode,
                 onUpdateEditCapabilities = onUpdateEditCapabilities,
                 onSelectThemeMode = onSelectThemeMode,
+                onUpsertCustomAlertRule = onUpsertCustomAlertRule,
+                onToggleCustomAlertRule = onToggleCustomAlertRule,
+                onDeleteCustomAlertRule = onDeleteCustomAlertRule,
                 onApplyBackupPayload = onApplyBackupPayload,
                 onAddProfileClick = onAddProfileClick,
                 onOpenTokenDetails = onOpenTokenDetails,
