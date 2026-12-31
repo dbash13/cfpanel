@@ -128,6 +128,9 @@
     <string name="biometric_prompt_title">Unlock CF Panel</string>
     <string name="biometric_prompt_subtitle">Confirm your identity to access Cloudflare profiles</string>
     <string name="biometric_unlock_button">Unlock</string>
+    <string name="biometric_unavailable_error">Biometric or device credential authentication is currently unavailable. Configure a screen lock in Android Settings.</string>
+    <string name="alert_history_masked_title">Alert hidden (%1$s)</string>
+    <string name="alert_history_masked_body">Details hidden while Privacy Mask is enabled.</string>
 
     <!-- Zones -->
     <string name="zones_search_placeholder">Search domains...</string>
@@ -507,4 +510,40 @@
     <string name="profiles_backup_import_error">Invalid backup JSON.</string>
     <string name="profiles_backup_google_synced">Synced to Google Backup prefs &amp; ready to share.</string>
     <string name="security_free_plan_retention_note">Note: Cloudflare Free plans retain firewall events for 24h; Pro and higher plans retain longer windows.</string>
+    <string name="profiles_appearance_section">Appearance</string>
+    <string name="profiles_theme_title">App theme</string>
+    <string name="profiles_theme_subtitle">Follow system theme or force Light / Dark mode.</string>
+    <string name="profiles_theme_system">System</string>
+    <string name="profiles_theme_light">Light</string>
+    <string name="profiles_theme_dark">Dark</string>
+    <string name="profiles_attack_custom_threshold_label">Custom threshold (/h)</string>
+    <string name="action_apply">Apply</string>
+    <string name="alert_resolved_generic_body">Condition returned to normal.</string>
+    <string name="alert_tunnel_resolved_title">Zero Trust tunnels recovered</string>
+    <string name="alert_ssl_resolved_title">Edge SSL certificates healthy</string>
+    <string name="alert_attack_resolved_title">Attack traffic back to normal</string>
+    <string name="alert_custom_rule_firing_body">Matched %1$d events in the last hour (threshold: %2$d/h).</string>
+    <string name="alert_grafana_notify_resolved">Notify on resolved</string>
+    <string name="alert_grafana_resolved_short">Resolved</string>
+    <string name="alert_grafana_once_label">Once only</string>
+    <string name="alert_grafana_repeat_label">Repeat %1$dm</string>
+    <string name="alert_grafana_repeat_title">Re-notification policy</string>
+    <string name="alert_rules_title">Custom Alert Rules</string>
+    <string name="alert_rules_subtitle">Build Grafana-style filter rules with draggable blocks or 1-tap suggestions.</string>
+    <string name="alert_rules_new_cta">New</string>
+    <string name="alert_rules_suggestions_label">Quick suggestions (tap to customize)</string>
+    <string name="alert_rules_empty">No custom rules yet. Tap a suggestion above or create your own.</string>
+    <string name="alert_rule_editor_title">Alert Rule Builder</string>
+    <string name="alert_rule_name_label">Rule name</string>
+    <string name="alert_rule_match_mode_label">Combine filter blocks</string>
+    <string name="alert_rule_match_all">ALL blocks (AND)</string>
+    <string name="alert_rule_match_any">ANY block (OR)</string>
+    <string name="alert_rule_add_block_label">Add filter block</string>
+    <string name="alert_rule_blocks_hint">Long-press and drag a block (or use arrows) to reorder.</string>
+    <string name="alert_rule_drag_cd">Drag to reorder block</string>
+    <string name="alert_rule_move_up_cd">Move block up</string>
+    <string name="alert_rule_move_down_cd">Move block down</string>
+    <string name="alert_rule_op_matches">Matches</string>
+    <string name="alert_rule_op_excludes">Excludes</string>
+    <string name="action_save">Save</string>
 </resources>

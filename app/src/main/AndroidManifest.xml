@@ -37,12 +37,15 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.cfpanel.android.widget.ACTION_REFRESH_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/cfpanel_status_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.CfPanelWidgetRefreshReceiver"
+            android:exported="false" />
 
         <service
             android:name=".widget.CfPanelQuickTileService"

@@ -14,13 +14,17 @@ import com.cfpanel.android.core.model.CloudflareTunnel
 import com.cfpanel.android.core.model.CloudflareZone
 import com.cfpanel.android.core.model.OriginMetric
 import com.cfpanel.android.core.model.TimeRangeWindow
+import com.cfpanel.android.core.security.ProfileVaultRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -72,6 +76,7 @@ class QuickToolsViewModel @Inject constructor(
     private val zonesRepository: ZonesRepository,
     private val securityRepository: SecurityRepository,
     private val zeroTrustRepository: ZeroTrustRepository,
+    private val profileVaultRepository: ProfileVaultRepository,
 ) : ViewModel() {
 
     private val _incidentState = MutableStateFlow(IncidentSnapshotUiState())
@@ -80,8 +85,46 @@ class QuickToolsViewModel @Inject constructor(
     private val _searchState = MutableStateFlow(GlobalSearchUiState())
     val searchState: StateFlow<GlobalSearchUiState> = _searchState.asStateFlow()
 
-    fun loadIncidentSnapshot() {
+    private var currentProfileId: String? = null
+    private var incidentJob: Job? = null
+    private var searchJob: Job? = null
+    private var actionJob: Job? = null
+
+    init {
+        var initialized = false
         viewModelScope.launch {
+            profileVaultRepository.activeProfileId
+                .distinctUntilChanged()
+                .collect { profileId ->
+                    if (!initialized && currentProfileId == null && profileId != null) {
+                        initialized = true
+                        currentProfileId = profileId
+                    } else {
+                        initialized = true
+                        cancelAllJobs()
+                        currentProfileId = profileId
+                        _incidentState.value = IncidentSnapshotUiState()
+                        _searchState.value = GlobalSearchUiState()
+                    }
+                }
+        }
+    }
+
+    private fun cancelAllJobs() {
+        incidentJob?.cancel()
+        incidentJob = null
+        searchJob?.cancel()
+        searchJob = null
+        actionJob?.cancel()
+        actionJob = null
+    }
+
+    fun loadIncidentSnapshot() {
+        incidentJob?.cancel()
+        incidentJob = viewModelScope.launch {
+            val expectedProfileId = currentProfileId
+                ?: profileVaultRepository.activeProfileId.first()
+                ?: return@launch
             _incidentState.update { it.copy(isLoading = true, feedback = null) }
             coroutineScope {
                 val accountsDef = async { accountsRepository.getAccounts(forceRefresh = false) }
@@ -113,6 +156,12 @@ class QuickToolsViewModel @Inject constructor(
                     it.status.equals("down", ignoreCase = true) || it.status.equals("degraded", ignoreCase = true)
                 }
 
+                if ((currentProfileId != null && currentProfileId != expectedProfileId) ||
+                    profileVaultRepository.activeProfileId.first() != expectedProfileId
+                ) {
+                    return@coroutineScope
+                }
+
                 _incidentState.update {
                     it.copy(
                         isLoading = false,
@@ -127,9 +176,18 @@ class QuickToolsViewModel @Inject constructor(
     }
 
     fun enableUnderAttackOnZone(zoneId: String) {
-        viewModelScope.launch {
+        val expectedProfileId = currentProfileId ?: return
+        actionJob?.cancel()
+        actionJob = viewModelScope.launch {
+            if (profileVaultRepository.activeProfileId.first() != expectedProfileId ||
+                currentProfileId != expectedProfileId
+            ) {
+                return@launch
+            }
             _incidentState.update { it.copy(isPerformingAction = true, feedback = null) }
-            when (val res = zonesRepository.setZoneSecurityLevel(zoneId, "under_attack")) {
+            val res = zonesRepository.setZoneSecurityLevel(zoneId, "under_attack")
+            if (currentProfileId != expectedProfileId) return@launch
+            when (res) {
                 is AppResult.Success -> _incidentState.update {
                     it.copy(isPerformingAction = false, feedback = UiText.Resource(R.string.edit_action_success))
                 }
@@ -141,9 +199,18 @@ class QuickToolsViewModel @Inject constructor(
     }
 
     fun purgeCacheOnZone(zoneId: String) {
-        viewModelScope.launch {
+        val expectedProfileId = currentProfileId ?: return
+        actionJob?.cancel()
+        actionJob = viewModelScope.launch {
+            if (profileVaultRepository.activeProfileId.first() != expectedProfileId ||
+                currentProfileId != expectedProfileId
+            ) {
+                return@launch
+            }
             _incidentState.update { it.copy(isPerformingAction = true, feedback = null) }
-            when (val res = zonesRepository.purgeZoneCache(zoneId)) {
+            val res = zonesRepository.purgeZoneCache(zoneId)
+            if (currentProfileId != expectedProfileId) return@launch
+            when (res) {
                 is AppResult.Success -> _incidentState.update {
                     it.copy(isPerformingAction = false, feedback = UiText.Resource(R.string.edit_cache_purged_ok))
                 }
@@ -155,13 +222,21 @@ class QuickToolsViewModel @Inject constructor(
     }
 
     fun enableUnderAttackOnAllPinned() {
+        val expectedProfileId = currentProfileId ?: return
         val targets = _incidentState.value.pinnedZones
         if (targets.isEmpty()) return
-        viewModelScope.launch {
+        actionJob?.cancel()
+        actionJob = viewModelScope.launch {
+            if (profileVaultRepository.activeProfileId.first() != expectedProfileId ||
+                currentProfileId != expectedProfileId
+            ) {
+                return@launch
+            }
             _incidentState.update { it.copy(isPerformingAction = true, feedback = null) }
             val results = coroutineScope {
                 targets.map { z -> async { zonesRepository.setZoneSecurityLevel(z.id, "under_attack") } }.awaitAll()
             }
+            if (currentProfileId != expectedProfileId) return@launch
             val ok = results.count { it is AppResult.Success }
             _incidentState.update {
                 it.copy(
@@ -173,13 +248,21 @@ class QuickToolsViewModel @Inject constructor(
     }
 
     fun purgeCacheOnAllPinned() {
+        val expectedProfileId = currentProfileId ?: return
         val targets = _incidentState.value.pinnedZones
         if (targets.isEmpty()) return
-        viewModelScope.launch {
+        actionJob?.cancel()
+        actionJob = viewModelScope.launch {
+            if (profileVaultRepository.activeProfileId.first() != expectedProfileId ||
+                currentProfileId != expectedProfileId
+            ) {
+                return@launch
+            }
             _incidentState.update { it.copy(isPerformingAction = true, feedback = null) }
             val results = coroutineScope {
                 targets.map { z -> async { zonesRepository.purgeZoneCache(z.id) } }.awaitAll()
             }
+            if (currentProfileId != expectedProfileId) return@launch
             val ok = results.count { it is AppResult.Success }
             _incidentState.update {
                 it.copy(
@@ -191,16 +274,24 @@ class QuickToolsViewModel @Inject constructor(
     }
 
     fun blockIpOnAllPinned(ipAddress: String) {
+        val expectedProfileId = currentProfileId ?: return
         val cleanIp = ipAddress.trim()
         val targets = _incidentState.value.pinnedZones
         if (cleanIp.isBlank() || targets.isEmpty()) return
-        viewModelScope.launch {
+        actionJob?.cancel()
+        actionJob = viewModelScope.launch {
+            if (profileVaultRepository.activeProfileId.first() != expectedProfileId ||
+                currentProfileId != expectedProfileId
+            ) {
+                return@launch
+            }
             _incidentState.update { it.copy(isPerformingAction = true, feedback = null) }
             val results = coroutineScope {
                 targets.map { z ->
                     async { securityRepository.createIpAccessBlockRule(z.id, cleanIp, "Bulk blocked from CF Panel") }
                 }.awaitAll()
             }
+            if (currentProfileId != expectedProfileId) return@launch
             val ok = results.count { it is AppResult.Success }
             _incidentState.update {
                 it.copy(
@@ -212,7 +303,11 @@ class QuickToolsViewModel @Inject constructor(
     }
 
     fun openGlobalSearch() {
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            val expectedProfileId = currentProfileId
+                ?: profileVaultRepository.activeProfileId.first()
+                ?: return@launch
             _searchState.update { it.copy(isLoading = true) }
             val items = mutableListOf<GlobalSearchResultItem>()
             coroutineScope {
@@ -250,6 +345,12 @@ class QuickToolsViewModel @Inject constructor(
                         items.add(GlobalSearchResultItem("d_${d.id}", d.name, "${d.deviceType} • ${d.userEmail}", GlobalSearchCategory.DEVICE))
                     }
                 }
+            }
+
+            if ((currentProfileId != null && currentProfileId != expectedProfileId) ||
+                profileVaultRepository.activeProfileId.first() != expectedProfileId
+            ) {
+                return@launch
             }
             _searchState.update { it.copy(isLoading = false, allItems = items) }
         }

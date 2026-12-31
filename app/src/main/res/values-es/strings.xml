@@ -128,6 +128,9 @@
     <string name="biometric_prompt_title">Desbloquear CF Panel</string>
     <string name="biometric_prompt_subtitle">Confirma tu identidad para acceder a tus perfiles de Cloudflare</string>
     <string name="biometric_unlock_button">Desbloquear</string>
+    <string name="biometric_unavailable_error">La autenticación biométrica o credencial del dispositivo no está disponible. Configura un bloqueo de pantalla en los ajustes de Android.</string>
+    <string name="alert_history_masked_title">Alerta oculta (%1$s)</string>
+    <string name="alert_history_masked_body">Detalles ocultos mientras el modo captura privada está activo.</string>
 
     <!-- Zones -->
     <string name="zones_search_placeholder">Buscar dominios...</string>
@@ -507,4 +510,40 @@
     <string name="profiles_backup_import_error">JSON de copia no válido.</string>
     <string name="profiles_backup_google_synced">Sincronizado con Google Backup y listo para compartir.</string>
     <string name="security_free_plan_retention_note">Nota: los planes Free de Cloudflare retienen eventos de firewall durante 24h; los planes Pro o superiores retienen ventanas más largas.</string>
+    <string name="profiles_appearance_section">Apariencia</string>
+    <string name="profiles_theme_title">Tema de la app</string>
+    <string name="profiles_theme_subtitle">Seguir el tema del sistema o forzar modo Claro / Oscuro.</string>
+    <string name="profiles_theme_system">Sistema</string>
+    <string name="profiles_theme_light">Claro</string>
+    <string name="profiles_theme_dark">Oscuro</string>
+    <string name="profiles_attack_custom_threshold_label">Umbral personalizado (/h)</string>
+    <string name="action_apply">Aplicar</string>
+    <string name="alert_resolved_generic_body">La condición ha vuelto a la normalidad.</string>
+    <string name="alert_tunnel_resolved_title">Túneles Zero Trust recuperados</string>
+    <string name="alert_ssl_resolved_title">Certificados SSL Edge saludables</string>
+    <string name="alert_attack_resolved_title">Tráfico de ataque normalizado</string>
+    <string name="alert_custom_rule_firing_body">Coincidieron %1$d eventos en la última hora (umbral: %2$d/h).</string>
+    <string name="alert_grafana_notify_resolved">Avisar al resolverse</string>
+    <string name="alert_grafana_resolved_short">Resuelto</string>
+    <string name="alert_grafana_once_label">Solo 1 vez</string>
+    <string name="alert_grafana_repeat_label">Repetir %1$dm</string>
+    <string name="alert_grafana_repeat_title">Política de renotificación</string>
+    <string name="alert_rules_title">Reglas de alerta personalizadas</string>
+    <string name="alert_rules_subtitle">Crea filtros estilo Grafana con bloques arrastrables o sugerencias en 1 toque.</string>
+    <string name="alert_rules_new_cta">Nueva</string>
+    <string name="alert_rules_suggestions_label">Sugerencias rápidas (toca para personalizar)</string>
+    <string name="alert_rules_empty">Sin reglas personalizadas. Toca una sugerencia o crea la tuya.</string>
+    <string name="alert_rule_editor_title">Constructor de reglas de alerta</string>
+    <string name="alert_rule_name_label">Nombre de la regla</string>
+    <string name="alert_rule_match_mode_label">Combinar bloques de filtro</string>
+    <string name="alert_rule_match_all">TODOS los bloques (AND)</string>
+    <string name="alert_rule_match_any">CUALQUIER bloque (OR)</string>
+    <string name="alert_rule_add_block_label">Añadir bloque de filtro</string>
+    <string name="alert_rule_blocks_hint">Mantén pulsado y arrastra un bloque (o usa las flechas) para reordenarlo.</string>
+    <string name="alert_rule_drag_cd">Arrastrar para reordenar bloque</string>
+    <string name="alert_rule_move_up_cd">Subir bloque</string>
+    <string name="alert_rule_move_down_cd">Bajar bloque</string>
+    <string name="alert_rule_op_matches">Coincide</string>
+    <string name="alert_rule_op_excludes">Excluye</string>
+    <string name="action_save">Guardar</string>
 </resources>

@@ -19,6 +19,7 @@ import com.cfpanel.android.core.model.WorkerScriptItem
 import com.cfpanel.android.core.model.WorkerScriptSettings
 import com.cfpanel.android.core.security.ProfileVaultRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -89,33 +91,57 @@ class AccountInsightsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(AccountInsightsUiState())
     val uiState: StateFlow<AccountInsightsUiState> = _uiState.asStateFlow()
 
+    private var currentProfileId: String? = null
+    private var loadJob: Job? = null
+    private var workerJob: Job? = null
+    private var pagesJob: Job? = null
+    private var pagesRetryJob: Job? = null
+    private var kvListJob: Job? = null
+    private var kvValueJob: Job? = null
+    private var workerUpdateJob: Job? = null
+
     init {
         viewModelScope.launch {
             profileVaultRepository.activeProfileId
                 .distinctUntilChanged()
                 .collect { profileId ->
+                    cancelAllJobs()
+                    currentProfileId = profileId
+                    _uiState.value = AccountInsightsUiState()
                     if (profileId != null) {
-                        _uiState.update {
-                            it.copy(
-                                selectedAccountId = null,
-                                overview = null,
-                                selectedAuditLog = null,
-                            )
-                        }
-                        loadAccountsAndInsights(forceRefresh = false)
+                        loadAccountsAndInsights(expectedProfileId = profileId, forceRefresh = false)
                     }
                 }
         }
     }
 
+    private fun cancelAllJobs() {
+        loadJob?.cancel()
+        loadJob = null
+        workerJob?.cancel()
+        workerJob = null
+        pagesJob?.cancel()
+        pagesJob = null
+        pagesRetryJob?.cancel()
+        pagesRetryJob = null
+        kvListJob?.cancel()
+        kvListJob = null
+        kvValueJob?.cancel()
+        kvValueJob = null
+        workerUpdateJob?.cancel()
+        workerUpdateJob = null
+    }
+
     fun refresh() {
-        loadAccountsAndInsights(forceRefresh = true)
+        val expectedProfileId = currentProfileId ?: return
+        loadAccountsAndInsights(expectedProfileId = expectedProfileId, forceRefresh = true)
     }
 
     fun onSelectAccount(accountId: String?) {
+        val expectedProfileId = currentProfileId ?: return
         if (accountId == _uiState.value.selectedAccountId) return
         _uiState.update { it.copy(selectedAccountId = accountId, selectedAuditLog = null) }
-        loadOverview(accountId, forceRefresh = false)
+        loadOverview(expectedProfileId, accountId, forceRefresh = false)
     }
 
     fun onSelectTab(tab: AccountInsightsTab) {
@@ -131,13 +157,18 @@ class AccountInsightsViewModel @Inject constructor(
     }
 
     fun openWorkerInspection(worker: WorkerScriptItem) {
+        val expectedProfileId = currentProfileId ?: return
         val accountId = worker.accountId.ifBlank { _uiState.value.selectedAccountId.orEmpty() }
         if (accountId.isBlank()) return
+        workerJob?.cancel()
+        workerUpdateJob?.cancel()
         _uiState.update {
             it.copy(selectedWorkerInspection = WorkerInspectionState(worker = worker, isLoading = true))
         }
-        viewModelScope.launch {
-            when (val res = insightsRepository.getWorkerSettings(accountId, worker.id)) {
+        workerJob = viewModelScope.launch {
+            val res = insightsRepository.getWorkerSettings(accountId, worker.id)
+            if (currentProfileId != expectedProfileId) return@launch
+            when (res) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(
                         selectedWorkerInspection = WorkerInspectionState(
@@ -161,17 +192,26 @@ class AccountInsightsViewModel @Inject constructor(
     }
 
     fun closeWorkerInspection() {
+        workerJob?.cancel()
+        workerJob = null
+        workerUpdateJob?.cancel()
+        workerUpdateJob = null
         _uiState.update { it.copy(selectedWorkerInspection = null) }
     }
 
     fun openPagesInspection(project: PagesProjectItem) {
+        val expectedProfileId = currentProfileId ?: return
         val accountId = project.accountId.ifBlank { _uiState.value.selectedAccountId.orEmpty() }
         if (accountId.isBlank()) return
+        pagesJob?.cancel()
+        pagesRetryJob?.cancel()
         _uiState.update {
             it.copy(selectedPagesInspection = PagesInspectionState(project = project, isLoading = true))
         }
-        viewModelScope.launch {
-            when (val res = insightsRepository.getPagesDeployments(accountId, project.name)) {
+        pagesJob = viewModelScope.launch {
+            val res = insightsRepository.getPagesDeployments(accountId, project.name)
+            if (currentProfileId != expectedProfileId) return@launch
+            when (res) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(
                         selectedPagesInspection = PagesInspectionState(
@@ -195,21 +235,34 @@ class AccountInsightsViewModel @Inject constructor(
     }
 
     fun closePagesInspection() {
+        pagesJob?.cancel()
+        pagesJob = null
+        pagesRetryJob?.cancel()
+        pagesRetryJob = null
         _uiState.update { it.copy(selectedPagesInspection = null) }
     }
 
     fun retryPagesDeployment(deploymentId: String) {
+        val expectedProfileId = currentProfileId ?: return
         val current = _uiState.value.selectedPagesInspection ?: return
         val accountId = current.project.accountId.ifBlank { _uiState.value.selectedAccountId.orEmpty() }
         if (accountId.isBlank()) return
-        viewModelScope.launch {
+        pagesRetryJob?.cancel()
+        pagesRetryJob = viewModelScope.launch {
+            if (profileVaultRepository.activeProfileId.first() != expectedProfileId ||
+                currentProfileId != expectedProfileId
+            ) {
+                return@launch
+            }
             _uiState.update {
                 it.copy(selectedPagesInspection = current.copy(isRetrying = true, feedback = null, error = null))
             }
-            when (val res = insightsRepository.retryPagesDeployment(accountId, current.project.name, deploymentId)) {
+            val res = insightsRepository.retryPagesDeployment(accountId, current.project.name, deploymentId)
+            if (currentProfileId != expectedProfileId) return@launch
+            when (res) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(
-                        selectedPagesInspection = current.copy(
+                        selectedPagesInspection = (it.selectedPagesInspection ?: current).copy(
                             isRetrying = false,
                             feedback = UiText.Resource(R.string.edit_action_success),
                         ),
@@ -217,7 +270,7 @@ class AccountInsightsViewModel @Inject constructor(
                 }
                 is AppResult.Error -> _uiState.update {
                     it.copy(
-                        selectedPagesInspection = current.copy(
+                        selectedPagesInspection = (it.selectedPagesInspection ?: current).copy(
                             isRetrying = false,
                             error = res.error.toUiText(),
                         ),
@@ -228,13 +281,18 @@ class AccountInsightsViewModel @Inject constructor(
     }
 
     fun openKvInspection(namespace: KvNamespaceItem) {
+        val expectedProfileId = currentProfileId ?: return
         val accountId = namespace.accountId.ifBlank { _uiState.value.selectedAccountId.orEmpty() }
         if (accountId.isBlank()) return
+        kvListJob?.cancel()
+        kvValueJob?.cancel()
         _uiState.update {
             it.copy(selectedKvInspection = KvInspectionState(namespace = namespace, isLoading = true))
         }
-        viewModelScope.launch {
-            when (val res = insightsRepository.listKvKeys(accountId, namespace.id)) {
+        kvListJob = viewModelScope.launch {
+            val res = insightsRepository.listKvKeys(accountId, namespace.id)
+            if (currentProfileId != expectedProfileId) return@launch
+            when (res) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(
                         selectedKvInspection = KvInspectionState(
@@ -258,63 +316,83 @@ class AccountInsightsViewModel @Inject constructor(
     }
 
     fun inspectKvKeyValue(keyName: String) {
+        val expectedProfileId = currentProfileId ?: return
         val current = _uiState.value.selectedKvInspection ?: return
+        val namespaceId = current.namespace.id
         val accountId = current.namespace.accountId.ifBlank { _uiState.value.selectedAccountId.orEmpty() }
         if (accountId.isBlank()) return
+        kvValueJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedKvInspection = current.copy(
                     selectedKey = keyName,
                     selectedValue = null,
                     isLoadingValue = true,
+                    error = null,
                 ),
             )
         }
-        viewModelScope.launch {
-            when (val res = insightsRepository.getKvValue(accountId, current.namespace.id, keyName)) {
-                is AppResult.Success -> _uiState.update {
-                    it.copy(
-                        selectedKvInspection = it.selectedKvInspection?.copy(
-                            isLoadingValue = false,
-                            selectedValue = res.data,
-                        ),
-                    )
-                }
-                is AppResult.Error -> _uiState.update {
-                    it.copy(
-                        selectedKvInspection = it.selectedKvInspection?.copy(
-                            isLoadingValue = false,
-                            error = res.error.toUiText(),
-                        ),
-                    )
+        kvValueJob = viewModelScope.launch {
+            val res = insightsRepository.getKvValue(accountId, namespaceId, keyName)
+            if (currentProfileId != expectedProfileId) return@launch
+            _uiState.update { state ->
+                val activeKv = state.selectedKvInspection
+                if (activeKv == null || activeKv.namespace.id != namespaceId || activeKv.selectedKey != keyName) {
+                    state
+                } else {
+                    when (res) {
+                        is AppResult.Success -> state.copy(
+                            selectedKvInspection = activeKv.copy(
+                                isLoadingValue = false,
+                                selectedValue = res.data,
+                            ),
+                        )
+                        is AppResult.Error -> state.copy(
+                            selectedKvInspection = activeKv.copy(
+                                isLoadingValue = false,
+                                error = res.error.toUiText(),
+                            ),
+                        )
+                    }
                 }
             }
         }
     }
 
     fun closeKvInspection() {
+        kvListJob?.cancel()
+        kvListJob = null
+        kvValueJob?.cancel()
+        kvValueJob = null
         _uiState.update { it.copy(selectedKvInspection = null) }
     }
 
     fun updateWorkerSetting(logpush: Boolean? = null, observabilityEnabled: Boolean? = null) {
+        val expectedProfileId = currentProfileId ?: return
         val current = _uiState.value.selectedWorkerInspection ?: return
         val accountId = current.worker.accountId.ifBlank { _uiState.value.selectedAccountId.orEmpty() }
         if (accountId.isBlank()) return
-        viewModelScope.launch {
+        workerUpdateJob?.cancel()
+        workerUpdateJob = viewModelScope.launch {
+            if (profileVaultRepository.activeProfileId.first() != expectedProfileId ||
+                currentProfileId != expectedProfileId
+            ) {
+                return@launch
+            }
             _uiState.update {
                 it.copy(selectedWorkerInspection = current.copy(isUpdating = true, feedback = null, error = null))
             }
-            when (
-                val res = insightsRepository.updateWorkerScriptSettings(
-                    accountId = accountId,
-                    scriptName = current.worker.id,
-                    logpush = logpush,
-                    observabilityEnabled = observabilityEnabled,
-                )
-            ) {
+            val res = insightsRepository.updateWorkerScriptSettings(
+                accountId = accountId,
+                scriptName = current.worker.id,
+                logpush = logpush,
+                observabilityEnabled = observabilityEnabled,
+            )
+            if (currentProfileId != expectedProfileId) return@launch
+            when (res) {
                 is AppResult.Success -> _uiState.update {
                     it.copy(
-                        selectedWorkerInspection = current.copy(
+                        selectedWorkerInspection = (it.selectedWorkerInspection ?: current).copy(
                             isUpdating = false,
                             settings = res.data,
                             feedback = UiText.Resource(R.string.edit_action_success),
@@ -323,7 +401,7 @@ class AccountInsightsViewModel @Inject constructor(
                 }
                 is AppResult.Error -> _uiState.update {
                     it.copy(
-                        selectedWorkerInspection = current.copy(
+                        selectedWorkerInspection = (it.selectedWorkerInspection ?: current).copy(
                             isUpdating = false,
                             error = res.error.toUiText(),
                         ),
@@ -333,10 +411,13 @@ class AccountInsightsViewModel @Inject constructor(
         }
     }
 
-    private fun loadAccountsAndInsights(forceRefresh: Boolean) {
-        viewModelScope.launch {
+    private fun loadAccountsAndInsights(expectedProfileId: String, forceRefresh: Boolean) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (val accRes = accountsRepository.getAccounts(forceRefresh = forceRefresh)) {
+            val accRes = accountsRepository.getAccounts(forceRefresh = forceRefresh)
+            if (currentProfileId != expectedProfileId) return@launch
+            when (accRes) {
                 is AppResult.Success -> {
                     val accounts = accRes.data
                     val preservedSelection = _uiState.value.selectedAccountId
@@ -344,7 +425,7 @@ class AccountInsightsViewModel @Inject constructor(
                     val targetAccountId = if (accounts.size == 1) accounts.first().id else preservedSelection
                     _uiState.update { it.copy(accounts = accounts, selectedAccountId = targetAccountId) }
                     if (accounts.isNotEmpty()) {
-                        fetchOverview(targetAccountId, accounts, forceRefresh)
+                        fetchOverview(expectedProfileId, targetAccountId, accounts, forceRefresh)
                     } else {
                         _uiState.update { it.copy(isLoading = false) }
                     }
@@ -356,22 +437,26 @@ class AccountInsightsViewModel @Inject constructor(
         }
     }
 
-    private fun loadOverview(accountId: String?, forceRefresh: Boolean) {
+    private fun loadOverview(expectedProfileId: String, accountId: String?, forceRefresh: Boolean) {
         val accounts = _uiState.value.accounts
         if (accounts.isEmpty()) return
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            fetchOverview(accountId, accounts, forceRefresh)
+            fetchOverview(expectedProfileId, accountId, accounts, forceRefresh)
         }
     }
 
     private suspend fun fetchOverview(
+        expectedProfileId: String,
         selectedAccountId: String?,
         accounts: List<CloudflareAccount>,
         forceRefresh: Boolean,
     ) {
         if (selectedAccountId != null) {
-            when (val res = insightsRepository.getOverview(selectedAccountId, forceRefresh = forceRefresh)) {
+            val res = insightsRepository.getOverview(selectedAccountId, forceRefresh = forceRefresh)
+            if (currentProfileId != expectedProfileId) return
+            when (res) {
                 is AppResult.Success -> {
                     _uiState.update { it.copy(isLoading = false, overview = res.data, errorMessage = null) }
                 }
@@ -387,6 +472,7 @@ class AccountInsightsViewModel @Inject constructor(
                 async { insightsRepository.getOverview(acc.id, forceRefresh = forceRefresh) }
             }.awaitAll()
         }
+        if (currentProfileId != expectedProfileId) return
         val successes = perAccount.filterIsInstance<AppResult.Success<AccountInsightsOverview>>().map { it.data }
         if (successes.isEmpty()) {
             val firstError = perAccount.filterIsInstance<AppResult.Error>().firstOrNull()

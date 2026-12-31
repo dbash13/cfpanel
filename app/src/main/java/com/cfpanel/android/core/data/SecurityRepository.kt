@@ -375,18 +375,35 @@ class DefaultSecurityRepository @Inject constructor(
             is AppResult.Error -> return authResult
             is AppResult.Success -> authResult.data
         }
+        val rulesetRes = safeCloudflareCall(json) {
+            cloudflareApi.getZoneRuleset(
+                authorization = auth.bearerHeader,
+                zoneId = zoneId,
+                rulesetId = rule.rulesetId,
+            )
+        }
+        if (rulesetRes is AppResult.Error) {
+            return rulesetRes
+        }
+        val rawRule = (rulesetRes as AppResult.Success).data.rules.firstOrNull { it.id == rule.id }
+            ?: return AppResult.Error(AppError.Unknown("Firewall rule not found in ruleset."))
+
         return when (
             val res = safeCloudflareCall(json) {
                 cloudflareApi.patchRulesetRule(
                     authorization = auth.bearerHeader,
                     zoneId = zoneId,
                     rulesetId = rule.rulesetId,
-                    ruleId = rule.id,
+                    ruleId = rawRule.id,
                     request = PatchRulesetRuleRequestDto(
-                        action = rule.action,
-                        expression = rule.expression,
-                        description = rule.description,
+                        action = rawRule.action,
+                        expression = rawRule.expression,
+                        description = rawRule.description,
                         enabled = enabled,
+                        ref = rawRule.ref.takeIf { it.isNotBlank() },
+                        actionParameters = rawRule.actionParameters,
+                        ratelimit = rawRule.ratelimit,
+                        logging = rawRule.logging,
                     ),
                 )
             }

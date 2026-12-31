@@ -11,14 +11,18 @@ import com.cfpanel.android.core.designsystem.components.UiText
 import com.cfpanel.android.core.designsystem.components.toUiText
 import com.cfpanel.android.core.model.AppResult
 import com.cfpanel.android.core.model.AttackAlertConfig
+import com.cfpanel.android.core.model.CustomAlertRule
 import com.cfpanel.android.core.model.EditCapabilities
+import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.model.UserProfile
+import com.cfpanel.android.core.security.ProfileSessionSideEffects
 import com.cfpanel.android.core.security.ProfileVaultRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -42,6 +46,8 @@ data class ProfilesSessionUiState(
     val attackAlertConfig: AttackAlertConfig = AttackAlertConfig(),
     val editModeEnabled: Boolean = false,
     val editCapabilities: EditCapabilities = EditCapabilities(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val customAlertRules: List<CustomAlertRule> = emptyList(),
     val tokenInspection: TokenInspectionUiState? = null,
     val cloudflareStatus: CloudflareGlobalStatus? = null,
     val statusBannerDismissed: Boolean = false,
@@ -54,6 +60,7 @@ data class ProfilesSessionUiState(
 class ProfilesSessionViewModel @Inject constructor(
     private val profileVaultRepository: ProfileVaultRepository,
     private val profileCacheCleaner: ProfileCacheCleaner,
+    private val profileSessionSideEffects: ProfileSessionSideEffects,
     private val tokenVerificationRepository: TokenVerificationRepository,
     private val diagnosticsRepository: CloudflareDiagnosticsRepository,
 ) : ViewModel() {
@@ -80,15 +87,23 @@ class ProfilesSessionViewModel @Inject constructor(
         val alerts: Boolean,
         val attackConfig: AttackAlertConfig,
         val editCapabilities: EditCapabilities,
+        val themeMode: ThemeMode,
+        val customRules: List<CustomAlertRule>,
     )
 
     private val securityPrefs = combine(
-        profileVaultRepository.biometricLockEnabled,
-        profileVaultRepository.backgroundAlertsEnabled,
-        profileVaultRepository.attackAlertConfig,
-        profileVaultRepository.editCapabilities,
-    ) { biometric, alerts, attackCfg, editCaps ->
-        SecurityPrefsSnapshot(biometric, alerts, attackCfg, editCaps)
+        combine(
+            profileVaultRepository.biometricLockEnabled,
+            profileVaultRepository.backgroundAlertsEnabled,
+            profileVaultRepository.attackAlertConfig,
+        ) { biometric, alerts, attackCfg -> Triple(biometric, alerts, attackCfg) },
+        combine(
+            profileVaultRepository.editCapabilities,
+            profileVaultRepository.themeMode,
+            profileVaultRepository.customAlertRules,
+        ) { editCaps, themeMode, customRules -> Triple(editCaps, themeMode, customRules) },
+    ) { (biometric, alerts, attackCfg), (editCaps, themeMode, customRules) ->
+        SecurityPrefsSnapshot(biometric, alerts, attackCfg, editCaps, themeMode, customRules)
     }
 
     private val statusFlow = combine(_cloudflareStatus, _statusBannerDismissed) { status, dismissed ->
@@ -113,6 +128,8 @@ class ProfilesSessionViewModel @Inject constructor(
             attackAlertConfig = prefs.attackConfig,
             editModeEnabled = prefs.editCapabilities.masterEnabled,
             editCapabilities = prefs.editCapabilities,
+            themeMode = prefs.themeMode,
+            customAlertRules = prefs.customRules,
             tokenInspection = inspection,
             cloudflareStatus = cfStatus,
             statusBannerDismissed = dismissed,
@@ -126,6 +143,7 @@ class ProfilesSessionViewModel @Inject constructor(
     fun selectProfile(profileId: String) {
         viewModelScope.launch {
             profileVaultRepository.setActiveProfile(profileId)
+            profileSessionSideEffects.onProfileSelected(profileId)
         }
     }
 
@@ -136,6 +154,8 @@ class ProfilesSessionViewModel @Inject constructor(
             }
             profileVaultRepository.deleteProfile(profileId)
             profileCacheCleaner.clearAllForProfile(profileId)
+            val hasRemaining = profileVaultRepository.profiles.first().isNotEmpty()
+            profileSessionSideEffects.onProfileDeleted(profileId, hasRemaining)
         }
     }
 
@@ -181,11 +201,44 @@ class ProfilesSessionViewModel @Inject constructor(
         }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            profileVaultRepository.setThemeMode(mode)
+        }
+    }
+
+    fun upsertCustomAlertRule(rule: CustomAlertRule) {
+        viewModelScope.launch {
+            val current = uiState.value.customAlertRules.toMutableList()
+            val idx = current.indexOfFirst { it.id == rule.id }
+            if (idx >= 0) current[idx] = rule else current.add(0, rule)
+            profileVaultRepository.saveCustomAlertRules(current)
+        }
+    }
+
+    fun toggleCustomAlertRule(ruleId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val updated = uiState.value.customAlertRules.map {
+                if (it.id == ruleId) it.copy(enabled = enabled) else it
+            }
+            profileVaultRepository.saveCustomAlertRules(updated)
+        }
+    }
+
+    fun deleteCustomAlertRule(ruleId: String) {
+        viewModelScope.launch {
+            val updated = uiState.value.customAlertRules.filterNot { it.id == ruleId }
+            profileVaultRepository.saveCustomAlertRules(updated)
+        }
+    }
+
     fun applyNonSensitiveBackup(payload: com.cfpanel.android.core.security.NonSensitivePrefsBackupPayload) {
         viewModelScope.launch {
             profileVaultRepository.setBackgroundAlertsEnabled(payload.backgroundAlertsEnabled)
             profileVaultRepository.updateAttackAlertConfig { payload.toAttackAlertConfig() }
             profileVaultRepository.updateEditCapabilities { payload.toEditCapabilities() }
+            profileVaultRepository.setThemeMode(payload.toThemeMode())
+            profileVaultRepository.saveCustomAlertRules(payload.customAlertRules)
         }
     }
 

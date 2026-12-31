@@ -41,4 +41,10 @@ abstract class SecurityBindsModule {
     abstract fun bindProfileVaultRepository(
         impl: DataStoreProfileVaultRepository,
     ): ProfileVaultRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindProfileSessionSideEffects(
+        impl: AndroidProfileSessionSideEffects,
+    ): ProfileSessionSideEffects
 }

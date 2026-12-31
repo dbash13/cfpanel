@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.cfpanel.android.core.model.AppError
 import com.cfpanel.android.core.model.AppResult
 import com.cfpanel.android.core.model.AttackAlertConfig
+import com.cfpanel.android.core.model.CustomAlertRule
 import com.cfpanel.android.core.model.EditCapabilities
+import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.model.TokenVerification
 import com.cfpanel.android.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +37,8 @@ interface ProfileVaultRepository {
     val attackAlertConfig: Flow<AttackAlertConfig>
     val editModeEnabled: Flow<Boolean>
     val editCapabilities: Flow<EditCapabilities>
+    val themeMode: Flow<ThemeMode>
+    val customAlertRules: Flow<List<CustomAlertRule>>
 
     suspend fun saveProfile(
         name: String,
@@ -58,6 +62,8 @@ interface ProfileVaultRepository {
     suspend fun updateAttackAlertConfig(transform: (AttackAlertConfig) -> AttackAlertConfig)
     suspend fun setEditModeEnabled(enabled: Boolean)
     suspend fun updateEditCapabilities(transform: (EditCapabilities) -> EditCapabilities)
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun saveCustomAlertRules(rules: List<CustomAlertRule>)
 }
 
 @Serializable
@@ -123,11 +129,26 @@ class DataStoreProfileVaultRepository @Inject constructor(
             pinnedZonesOnly = prefs[KEY_ATTACK_ALERT_PINNED_ONLY] ?: false,
             spikeOnly = prefs[KEY_ATTACK_ALERT_SPIKE_ONLY] ?: false,
             intervalMinutes = (prefs[KEY_ATTACK_ALERT_INTERVAL_MIN] ?: 30).coerceIn(15, 120),
+            notifyOnResolved = prefs[KEY_ATTACK_ALERT_NOTIFY_RESOLVED] ?: true,
+            repeatIntervalMinutes = (prefs[KEY_ATTACK_ALERT_REPEAT_MIN] ?: 0).coerceIn(0, 1440),
         )
     }
 
     override val editModeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_EDIT_MODE_ENABLED] ?: false
+    }
+
+    override val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
+        ThemeMode.fromStored(prefs[KEY_THEME_MODE])
+    }
+
+    override val customAlertRules: Flow<List<CustomAlertRule>> = dataStore.data.map { prefs ->
+        val raw = prefs[KEY_CUSTOM_ALERT_RULES_JSON]
+        if (raw.isNullOrBlank()) {
+            emptyList()
+        } else {
+            runCatching { json.decodeFromString<List<CustomAlertRule>>(raw) }.getOrDefault(emptyList())
+        }
     }
 
     override val editCapabilities: Flow<EditCapabilities> = dataStore.data.map { prefs ->
@@ -284,6 +305,8 @@ class DataStoreProfileVaultRepository @Inject constructor(
                 pinnedZonesOnly = prefs[KEY_ATTACK_ALERT_PINNED_ONLY] ?: false,
                 spikeOnly = prefs[KEY_ATTACK_ALERT_SPIKE_ONLY] ?: false,
                 intervalMinutes = (prefs[KEY_ATTACK_ALERT_INTERVAL_MIN] ?: 30).coerceIn(15, 120),
+                notifyOnResolved = prefs[KEY_ATTACK_ALERT_NOTIFY_RESOLVED] ?: true,
+                repeatIntervalMinutes = (prefs[KEY_ATTACK_ALERT_REPEAT_MIN] ?: 0).coerceIn(0, 1440),
             )
             val next = transform(current)
             prefs[KEY_ATTACK_ALERTS_ENABLED] = next.enabled
@@ -291,6 +314,8 @@ class DataStoreProfileVaultRepository @Inject constructor(
             prefs[KEY_ATTACK_ALERT_PINNED_ONLY] = next.pinnedZonesOnly
             prefs[KEY_ATTACK_ALERT_SPIKE_ONLY] = next.spikeOnly
             prefs[KEY_ATTACK_ALERT_INTERVAL_MIN] = next.intervalMinutes.coerceIn(15, 120)
+            prefs[KEY_ATTACK_ALERT_NOTIFY_RESOLVED] = next.notifyOnResolved
+            prefs[KEY_ATTACK_ALERT_REPEAT_MIN] = next.repeatIntervalMinutes.coerceIn(0, 1440)
         }
     }
 
@@ -318,6 +343,18 @@ class DataStoreProfileVaultRepository @Inject constructor(
         }
     }
 
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = mode.name
+        }
+    }
+
+    override suspend fun saveCustomAlertRules(rules: List<CustomAlertRule>) {
+        dataStore.edit { prefs ->
+            prefs[KEY_CUSTOM_ALERT_RULES_JSON] = json.encodeToString(rules.take(30))
+        }
+    }
+
     private fun decodeProfiles(raw: String?): List<StoredProfileRecord> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
@@ -338,11 +375,15 @@ class DataStoreProfileVaultRepository @Inject constructor(
         private val KEY_ATTACK_ALERT_PINNED_ONLY = booleanPreferencesKey("attack_alert_pinned_only")
         private val KEY_ATTACK_ALERT_SPIKE_ONLY = booleanPreferencesKey("attack_alert_spike_only")
         private val KEY_ATTACK_ALERT_INTERVAL_MIN = intPreferencesKey("attack_alert_interval_min")
+        private val KEY_ATTACK_ALERT_NOTIFY_RESOLVED = booleanPreferencesKey("attack_alert_notify_resolved")
+        private val KEY_ATTACK_ALERT_REPEAT_MIN = intPreferencesKey("attack_alert_repeat_min")
         private val KEY_EDIT_MODE_ENABLED = booleanPreferencesKey("edit_mode_enabled")
         private val KEY_EDIT_DNS_PROXY = booleanPreferencesKey("edit_cap_dns_proxy")
         private val KEY_EDIT_ZONE_SEC_CACHE = booleanPreferencesKey("edit_cap_zone_sec_cache")
         private val KEY_EDIT_WAF_RULES = booleanPreferencesKey("edit_cap_waf_rules")
         private val KEY_EDIT_WORKERS = booleanPreferencesKey("edit_cap_workers")
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_CUSTOM_ALERT_RULES_JSON = stringPreferencesKey("custom_alert_rules_json")
         const val DEFAULT_ATTACK_THRESHOLD = 25
     }
 }

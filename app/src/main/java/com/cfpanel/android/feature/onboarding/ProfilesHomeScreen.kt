@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -68,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cfpanel.android.BuildConfig
 import com.cfpanel.android.R
@@ -79,7 +82,9 @@ import com.cfpanel.android.core.designsystem.components.daysUntilIsoDate
 import com.cfpanel.android.core.designsystem.components.maskSecretId
 import com.cfpanel.android.core.designsystem.components.sharePlainText
 import com.cfpanel.android.core.model.AttackAlertConfig
+import com.cfpanel.android.core.model.CustomAlertRule
 import com.cfpanel.android.core.model.EditCapabilities
+import com.cfpanel.android.core.model.ThemeMode
 import com.cfpanel.android.core.model.UserProfile
 import com.cfpanel.android.core.security.BiometricLockManager
 import com.cfpanel.android.core.security.MonitoringAlertScheduler
@@ -102,6 +107,10 @@ fun ProfilesHomeScreen(
     onUpdateAttackAlertConfig: ((AttackAlertConfig) -> AttackAlertConfig) -> Unit,
     onToggleEditMode: (Boolean) -> Unit,
     onUpdateEditCapabilities: ((EditCapabilities) -> EditCapabilities) -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    onUpsertCustomAlertRule: (CustomAlertRule) -> Unit = {},
+    onToggleCustomAlertRule: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteCustomAlertRule: (String) -> Unit = {},
     onApplyBackupPayload: (NonSensitivePrefsBackupPayload) -> Unit = {},
     onAddProfileClick: () -> Unit,
     onOpenTokenDetails: (String) -> Unit,
@@ -332,6 +341,9 @@ fun ProfilesHomeScreen(
 
                     if (uiState.attackAlertsEnabled) {
                         val cfg = uiState.attackAlertConfig
+                        var customThresholdInput by remember(cfg.thresholdPerHour) {
+                            mutableStateOf(cfg.thresholdPerHour.toString())
+                        }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -342,6 +354,33 @@ fun ProfilesHomeScreen(
                                     onClick = { onSelectAttackThreshold(threshold) },
                                     label = { Text("$threshold/h") },
                                 )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = customThresholdInput,
+                                onValueChange = { raw ->
+                                    customThresholdInput = raw.filter { it.isDigit() }.take(6)
+                                },
+                                label = { Text(stringResource(R.string.profiles_attack_custom_threshold_label)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f),
+                            )
+                            val parsedCustom = customThresholdInput.toIntOrNull()
+                            FilledTonalButton(
+                                onClick = {
+                                    parsedCustom?.coerceIn(1, 100_000)?.let { value ->
+                                        onSelectAttackThreshold(value)
+                                    }
+                                },
+                                enabled = parsedCustom != null && parsedCustom in 1..100_000 && parsedCustom != cfg.thresholdPerHour,
+                            ) {
+                                Text(stringResource(R.string.action_apply))
                             }
                         }
                         FlowRow(
@@ -378,9 +417,57 @@ fun ProfilesHomeScreen(
                                 )
                             }
                         }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FilterChip(
+                                selected = cfg.notifyOnResolved,
+                                onClick = {
+                                    onUpdateAttackAlertConfig { it.copy(notifyOnResolved = !it.notifyOnResolved) }
+                                },
+                                label = { Text(stringResource(R.string.alert_grafana_notify_resolved)) },
+                            )
+                            listOf(0, 60, 240, 1440).forEach { mins ->
+                                FilterChip(
+                                    selected = cfg.repeatIntervalMinutes == mins,
+                                    onClick = {
+                                        onUpdateAttackAlertConfig { it.copy(repeatIntervalMinutes = mins) }
+                                    },
+                                    label = {
+                                        Text(
+                                            if (mins == 0) {
+                                                stringResource(R.string.alert_grafana_once_label)
+                                            } else {
+                                                stringResource(R.string.alert_grafana_repeat_label, mins)
+                                            },
+                                        )
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+
+        item {
+            CustomAlertRulesCard(
+                rules = uiState.customAlertRules,
+                onUpsertRule = { rule ->
+                    onUpsertCustomAlertRule(rule)
+                    if (rule.enabled) {
+                        MonitoringAlertScheduler.schedule(context, uiState.attackAlertConfig.intervalMinutes)
+                    }
+                },
+                onToggleRule = { id, enabled ->
+                    onToggleCustomAlertRule(id, enabled)
+                    if (enabled) {
+                        MonitoringAlertScheduler.schedule(context, uiState.attackAlertConfig.intervalMinutes)
+                    }
+                },
+                onDeleteRule = onDeleteCustomAlertRule,
+            )
         }
 
         item {
@@ -489,6 +576,8 @@ fun ProfilesHomeScreen(
                                     backgroundAlertsEnabled = uiState.backgroundAlertsEnabled,
                                     attackConfig = uiState.attackAlertConfig,
                                     editCapabilities = uiState.editCapabilities,
+                                    themeMode = uiState.themeMode,
+                                    customAlertRules = uiState.customAlertRules,
                                 )
                                 NonSensitivePrefsBackupStore.mirrorToGoogleBackupPrefs(context, payload)
                                 sharePlainText(context, exportTitle, NonSensitivePrefsBackupStore.encodeJson(payload))
@@ -539,6 +628,21 @@ fun ProfilesHomeScreen(
                     },
                 )
             }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.profiles_appearance_section),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+
+        item {
+            ThemeSelectorCard(
+                selectedMode = uiState.themeMode,
+                onSelectMode = onSelectThemeMode,
+            )
         }
 
         item {
@@ -599,6 +703,63 @@ fun ProfilesHomeScreen(
                 inspection = inspectionState,
                 onReverify = { onReverifyToken(inspectedProfile.id) },
             )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSelectorCard(
+    selectedMode: ThemeMode,
+    onSelectMode: (ThemeMode) -> Unit,
+) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DarkMode,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column {
+                    Text(
+                        text = stringResource(R.string.profiles_theme_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.profiles_theme_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = selectedMode == ThemeMode.SYSTEM,
+                    onClick = { onSelectMode(ThemeMode.SYSTEM) },
+                    label = { Text(stringResource(R.string.profiles_theme_system)) },
+                )
+                FilterChip(
+                    selected = selectedMode == ThemeMode.LIGHT,
+                    onClick = { onSelectMode(ThemeMode.LIGHT) },
+                    label = { Text(stringResource(R.string.profiles_theme_light)) },
+                )
+                FilterChip(
+                    selected = selectedMode == ThemeMode.DARK,
+                    onClick = { onSelectMode(ThemeMode.DARK) },
+                    label = { Text(stringResource(R.string.profiles_theme_dark)) },
+                )
+            }
         }
     }
 }
