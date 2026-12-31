@@ -311,6 +311,13 @@ interface CloudflareApi {
         @Path("phase") phase: String,
     ): Response<CloudflareResponseDto<RulesetDto>>
 
+    @GET("zones/{zoneId}/rulesets/{rulesetId}")
+    suspend fun getZoneRuleset(
+        @Header("Authorization") authorization: String,
+        @Path("zoneId") zoneId: String,
+        @Path("rulesetId") rulesetId: String,
+    ): Response<CloudflareResponseDto<RulesetDto>>
+
     @GET("zones/{zoneId}/firewall/access_rules/rules")
     suspend fun listZoneIpAccessRules(
         @Header("Authorization") authorization: String,

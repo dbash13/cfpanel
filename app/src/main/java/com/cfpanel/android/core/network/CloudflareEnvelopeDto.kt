@@ -283,6 +283,11 @@ data class PatchRulesetRuleRequestDto(
     val expression: String,
     val description: String,
     val enabled: Boolean,
+    val ref: String? = null,
+    @SerialName("action_parameters")
+    val actionParameters: JsonElement? = null,
+    val ratelimit: RulesetRateLimitDto? = null,
+    val logging: RulesetRuleLoggingDto? = null,
 )
 
 @Serializable
@@ -343,6 +348,8 @@ data class RulesetRuleDto(
     val enabled: Boolean = true,
     @SerialName("last_updated")
     val lastUpdated: String? = null,
+    @SerialName("action_parameters")
+    val actionParameters: JsonElement? = null,
     val logging: RulesetRuleLoggingDto? = null,
     val ratelimit: RulesetRateLimitDto? = null,
 )

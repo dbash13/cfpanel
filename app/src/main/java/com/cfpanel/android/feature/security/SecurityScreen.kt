@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -87,6 +88,9 @@ import com.cfpanel.android.core.model.OriginMetric
 import com.cfpanel.android.core.model.TimeRangeWindow
 import com.cfpanel.android.core.model.WafProtectionHighlights
 import java.util.Locale
+
+internal fun firewallEventItemKey(index: Int, event: FirewallEvent): String =
+    "${index}_${event.rayId}_${event.datetime}_${event.zoneId}_${event.ruleId}_${event.action}"
 
 private val ACTION_FILTERS = listOf(
     "all" to R.string.security_all_actions,
@@ -552,7 +556,10 @@ private fun EventsTabContent(
                         }
                     }
                 } else {
-                    items(events, key = { "${it.rayId}_${it.datetime}_${it.zoneId}" }) { event ->
+                    itemsIndexed(
+                        items = events,
+                        key = ::firewallEventItemKey,
+                    ) { _, event ->
                         FirewallEventCard(
                             event = event,
                             onClick = { viewModel.openEventDetail(event) },
